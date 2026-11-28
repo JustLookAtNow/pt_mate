@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http_parser/http_parser.dart';
 
 import 'image_disk_cache.dart';
+import 'network/network_timeout_settings.dart';
 
 class ImageHttpClient {
   ImageHttpClient._({Dio? dio, ImageDiskCache? diskCache})
@@ -37,11 +38,8 @@ class ImageHttpClient {
   static const Duration _maxCacheAge = Duration(days: 7);
 
   static Dio _createDefaultDio() {
-    return Dio(
+    return NetworkTimeoutSettings.instance.createDio(
       BaseOptions(
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 30),
-        sendTimeout: const Duration(seconds: 30),
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
           'Accept': 'image/webp,image/apng,image/*,*/*;q=0.8',

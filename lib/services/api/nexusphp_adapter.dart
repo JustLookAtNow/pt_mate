@@ -1,11 +1,15 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
+
 import '../../models/app_models.dart';
+import '../network/network_timeout_settings.dart';
 
 import 'site_adapter.dart';
 import 'api_exceptions.dart';
+
 import 'package:pt_mate/services/site_config_service.dart';
+
 import '../../utils/format.dart';
 import 'nexusphp_helper.dart';
 
@@ -49,20 +53,15 @@ class NexusPHPAdapter with NexusPHPHelper implements SiteAdapter {
       );
     }
 
-    _dio = Dio(
+    _dio = NetworkTimeoutSettings.instance.createDio(
       BaseOptions(
-        connectTimeout: const Duration(seconds: 5),
-        receiveTimeout: const Duration(seconds: 10),
-        sendTimeout: const Duration(seconds: 30),
         headers: {
-          'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
         },
       ),
     );
 
     final swInterceptors = Stopwatch()..start();
-    _dio.interceptors.clear();
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {

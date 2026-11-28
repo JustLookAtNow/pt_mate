@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
 
 import '../../models/app_models.dart';
+import '../network/network_timeout_settings.dart';
 import 'api_exceptions.dart';
 import 'site_adapter.dart';
 
@@ -20,16 +21,9 @@ class Unit3dAdapter extends SiteAdapter {
     final swTotal = Stopwatch()..start();
     _siteConfig = config;
 
-    _dio = Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 15),
-        sendTimeout: const Duration(seconds: 30),
-      ),
-    );
+    _dio = NetworkTimeoutSettings.instance.createDio();
     _dio.options.baseUrl = _siteConfig.baseUrl;
-    _dio.options.headers['User-Agent'] =
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+    _dio.options.headers['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
     _dio.options.headers['Accept'] = 'application/json';
 
     // 设置 API 授权

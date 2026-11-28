@@ -24,6 +24,9 @@ DioException webdavHttpError(int status) {
 }
 
 class FakeWebDAVClient implements webdav.Client {
+  @override
+  var c = webdav.WdDio();
+
   Future<List<webdav.File>> Function(String path)? onReadDir;
   Future<List<int>> Function(String path)? onRead;
   Future<void> Function(String path)? onMkdir;

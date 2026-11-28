@@ -1,8 +1,11 @@
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
+
 import '../../models/app_models.dart';
+import '../network/network_timeout_settings.dart';
 import '../site_config_service.dart';
 import 'site_adapter.dart';
 import 'api_exceptions.dart';
@@ -26,16 +29,9 @@ class GazelleAdapter extends SiteAdapter {
     // 加载优惠类型映射配置
     await _loadDiscountMapping();
 
-    _dio = Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 15),
-        sendTimeout: const Duration(seconds: 30),
-      ),
-    );
+    _dio = NetworkTimeoutSettings.instance.createDio();
     _dio.options.baseUrl = _siteConfig.baseUrl;
-    _dio.options.headers['User-Agent'] =
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+    _dio.options.headers['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
 
     // 添加 Cookie 拦截器
     _dio.interceptors.add(

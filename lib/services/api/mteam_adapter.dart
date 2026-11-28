@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
 
 import '../../models/app_models.dart';
+import '../network/network_timeout_settings.dart';
 import '../site_config_service.dart';
 import 'site_adapter.dart';
 import 'api_exceptions.dart';
@@ -41,16 +42,9 @@ class MTeamAdapter extends SiteAdapter {
       );
     }
 
-    _dio = Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 5),
-        receiveTimeout: const Duration(seconds: 10),
-        sendTimeout: const Duration(seconds: 30),
-      ),
-    );
+    _dio = NetworkTimeoutSettings.instance.createDio();
 
     final swInterceptors = Stopwatch()..start();
-    _dio.interceptors.clear();
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {

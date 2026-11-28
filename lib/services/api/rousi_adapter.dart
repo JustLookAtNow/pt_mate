@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../models/app_models.dart';
+import '../network/network_timeout_settings.dart';
 import 'site_adapter.dart';
 import 'api_exceptions.dart';
 import '../../utils/format.dart';
@@ -19,19 +20,13 @@ class RousiAdapter implements SiteAdapter {
   Future<void> init(SiteConfig config) async {
     _siteConfig = config;
 
-    _dio = Dio(
+    _dio = NetworkTimeoutSettings.instance.createDio(
       BaseOptions(
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 10),
-        sendTimeout: const Duration(seconds: 30),
         headers: {
-          'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
         },
       ),
     );
-
-    _dio.interceptors.clear();
 
     _dio.interceptors.add(
       InterceptorsWrapper(

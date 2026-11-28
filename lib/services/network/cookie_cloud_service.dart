@@ -9,6 +9,7 @@ import 'package:encrypt/encrypt.dart' as encrypt;
 import '../../models/app_models.dart';
 import '../site_config_service.dart';
 import '../storage/storage_service.dart';
+import 'network_timeout_settings.dart';
 
 class CookieCloudRemoteData {
   final Map<String, String> cookiesByHost;
@@ -63,12 +64,9 @@ class CookieCloudApplyResult {
 
 class CookieCloudService {
   CookieCloudService({Dio? dio, StorageService? storage})
-    : _dio =
-          dio ??
-          Dio(BaseOptions(connectTimeout: _timeout, receiveTimeout: _timeout)),
+    : _dio = dio ?? NetworkTimeoutSettings.instance.createDio(),
       _storage = storage ?? StorageService.instance;
 
-  static const Duration _timeout = Duration(seconds: 15);
   final Dio _dio;
   final StorageService _storage;
 

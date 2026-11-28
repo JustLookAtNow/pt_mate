@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'android_install_permission_service.dart';
+import 'network/network_timeout_settings.dart';
 import 'update_service.dart';
 
 class AppUpdateProgress {
@@ -451,12 +452,8 @@ class AppUpdateDownloader {
     final installer = AndroidInstallPermissionService.instance;
     final filename = apkFilename(version);
     final path = await installer.getUpdateApkPath(filename);
-    final dio = Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 60),
-        headers: const {'Accept-Encoding': 'identity'},
-      ),
+    final dio = NetworkTimeoutSettings.instance.createDio(
+      BaseOptions(headers: const {'Accept-Encoding': 'identity'}),
     );
     final downloadCancelToken = CancelToken();
     final progressClock = Stopwatch()..start();

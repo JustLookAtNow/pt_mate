@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../models/app_models.dart';
 import '../utils/file_picker_utils.dart';
 import 'downloader/torrent_file_downloader_mixin.dart';
+import 'network/network_timeout_settings.dart';
 import 'storage/storage_service.dart';
 
 /// 本地下载服务
@@ -26,7 +27,7 @@ class LocalDownloadService with TorrentFileDownloaderMixin {
     'pt_mate/local_downloads',
   );
 
-  late final Dio _dio = Dio();
+  late final Dio _dio = NetworkTimeoutSettings.instance.createDio();
 
   /// 请求存储权限（仅 Android 9 及以下需要）。
   Future<bool> requestStoragePermission() async {

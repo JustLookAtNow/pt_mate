@@ -7,6 +7,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:logger/logger.dart';
 
 import '../../models/app_models.dart';
+import '../network/network_timeout_settings.dart';
 import '../site_config_service.dart';
 import 'api_exceptions.dart';
 import 'html_extractor.dart';
@@ -33,12 +34,9 @@ class WebAdapterCore {
       'Chrome/143.0.0.0 Safari/537.36';
 
   static Dio createCookieDio(SiteConfig config) {
-    final dio = Dio(
+    final dio = NetworkTimeoutSettings.instance.createDio(
       BaseOptions(
         baseUrl: config.baseUrl,
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 15),
-        sendTimeout: const Duration(seconds: 30),
         responseType: ResponseType.plain,
         headers: {'User-Agent': _defaultUserAgent},
       ),

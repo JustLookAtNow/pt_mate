@@ -6,9 +6,12 @@ import 'site_adapter.dart';
 import 'api_exceptions.dart';
 import '../site_config_service.dart';
 import 'base_web_adapter.dart';
+
 import 'package:dio/dio.dart';
 import 'package:beautiful_soup_dart/beautiful_soup.dart';
+
 import 'dart:convert';
+
 import '../logging/log_file_service.dart';
 import 'nexusphp_helper.dart';
 import 'html_extractor.dart';
@@ -152,11 +155,9 @@ class NexusPHPWebAdapter extends SiteAdapter
     }
 
     final swDio = Stopwatch()..start();
-    // 与通用 Web 适配器共享 Cookie 注入和登录重定向识别；NexusPHPWeb
-    // 仍沿用原有较短的页面请求超时与安全的内容类型转换器。
+    // 与通用 Web 适配器共享 Cookie 注入、登录重定向识别和统一的超时设置；
+    // NexusPHPWeb 仅额外保留安全的内容类型转换器。
     _dio = WebAdapterCore.createCookieDio(_siteConfig);
-    _dio.options.connectTimeout = const Duration(seconds: 5);
-    _dio.options.receiveTimeout = const Duration(seconds: 10);
     _dio.transformer = _SafeContentTypeTransformer();
     swDio.stop();
     if (kDebugMode) {

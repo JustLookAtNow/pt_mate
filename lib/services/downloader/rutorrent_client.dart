@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:pt_mate/models/app_models.dart';
+import 'package:pt_mate/services/network/network_timeout_settings.dart';
 import 'package:pt_mate/services/network/timeout_retry.dart';
 import 'package:pt_mate/utils/format.dart';
 import 'package:xml/xml.dart';
@@ -48,10 +49,8 @@ class RuTorrentClient
       _dio = dio;
       return;
     }
-    _dio = Dio(
+    _dio = NetworkTimeoutSettings.instance.createDio(
       BaseOptions(
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 60),
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
         },

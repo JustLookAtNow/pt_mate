@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'app.dart';
 import 'services/storage/storage_service.dart';
 import 'services/logging/log_file_service.dart';
+import 'services/network/network_timeout_settings.dart';
 import 'services/network/proxy_service.dart';
 
 void main() async {
@@ -27,6 +28,7 @@ void main() async {
       final enabled = await StorageService.instance.loadLogToFileEnabled();
       await LogFileService.instance.init(enabled: enabled);
       await StorageService.instance.loadVisibleTags();
+      await NetworkTimeoutSettings.instance.load();
 
       final fallbackAudit =
           StorageService.instance.androidPlaintextFallbackAuditLine;

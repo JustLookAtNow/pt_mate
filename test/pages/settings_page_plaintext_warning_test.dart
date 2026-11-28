@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:pt_mate/models/app_models.dart';
 import 'package:pt_mate/pages/settings_page.dart';
+import 'package:pt_mate/services/network/network_timeout_settings.dart';
 import 'package:pt_mate/services/settings/display_settings_manager.dart';
 import 'package:pt_mate/services/storage/android_secure_storage_profile_resolver.dart';
 import 'package:pt_mate/services/storage/storage_service.dart';
@@ -243,5 +244,47 @@ void main() {
 
     expect(find.text('Android 明文凭据存储'), findsOneWidget);
     expect(find.textContaining('Cookie、API Key 和密码正以明文'), findsOneWidget);
+  });
+
+  testWidgets('网络超时显示默认值并校验、保存两项设置', (tester) async {
+    final settings = NetworkTimeoutSettings.instance;
+    await settings.load();
+    addTearDown(() async {
+      SharedPreferences.setMockInitialValues({});
+      await settings.load();
+    });
+    await pumpSettings(tester);
+
+    final tile = find.widgetWithText(ListTile, '网络超时');
+    await tester.scrollUntilVisible(
+      tile,
+      200,
+      scrollable: find.descendant(
+        of: find.byType(ListView).last,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('连接 15 秒 · 读取 60 秒'), findsOneWidget);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+
+    final connect = find.widgetWithText(TextFormField, '连接超时');
+    final receive = find.widgetWithText(TextFormField, '读取超时');
+    final save = find.widgetWithText(FilledButton, '保存');
+    await tester.enterText(connect, '0');
+    await tester.enterText(receive, '301');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('请输入 1–300 之间的整数'), findsNWidgets(2));
+    expect(settings.connectSeconds, 15);
+    expect(settings.receiveSeconds, 60);
+
+    await tester.enterText(connect, '25');
+    await tester.enterText(receive, '120');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('连接 25 秒 · 读取 120 秒'), findsOneWidget);
   });
 }

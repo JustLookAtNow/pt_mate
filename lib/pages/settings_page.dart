@@ -10,6 +10,7 @@ import '../services/storage/storage_service.dart';
 import '../models/app_models.dart';
 import '../services/settings/display_settings_manager.dart';
 import '../services/theme/theme_manager.dart';
+import '../widgets/network_timeout_settings_tile.dart';
 import '../widgets/qb_speed_indicator.dart';
 import '../widgets/responsive_layout.dart';
 import '../services/logging/log_file_service.dart';
@@ -250,18 +251,24 @@ class _SettingsBody extends StatelessWidget {
         Text('网络设置', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Card(
-          child: ListTile(
-            leading: const Icon(Icons.language),
-            title: const Text('网络代理设置'),
-            subtitle: const Text('自定义代理网络地址'),
-            trailing: const Icon(Icons.arrow_forward_ios),
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => const NetworkSettingsPage(),
-                ),
-              );
-            },
+          child: Column(
+            children: [
+              const NetworkTimeoutSettingsTile(),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.language),
+                title: const Text('网络代理设置'),
+                subtitle: const Text('自定义代理网络地址'),
+                trailing: const Icon(Icons.arrow_forward_ios),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => const NetworkSettingsPage(),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 16),
