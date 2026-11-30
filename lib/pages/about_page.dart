@@ -6,6 +6,7 @@ import 'package:pt_mate/utils/notification_helper.dart';
 import '../services/app_update_flow_controller.dart';
 import '../services/update_service.dart';
 import '../utils/url_launcher_helper.dart';
+import '../widgets/app_accent.dart';
 import '../widgets/qb_speed_indicator.dart';
 import '../widgets/responsive_layout.dart';
 import '../widgets/update_notification_dialog.dart';
@@ -52,7 +53,8 @@ class _AboutPageState extends State<AboutPage> {
   Widget build(BuildContext context) {
     return ResponsiveLayout(
       currentRoute: '/about',
-      appBar: AppBar(
+      appBar: buildAccentAppBar(
+        context,
         title: const Text('关于'),
         actions: const [QbSpeedIndicator()],
       ),
@@ -181,65 +183,56 @@ class _BrandHeader extends StatelessWidget {
 
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              colorScheme.primaryContainer,
-              colorScheme.secondaryContainer,
-            ],
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Container(
-              width: 72,
-              height: 72,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: colorScheme.surface.withValues(alpha: 0.72),
-                borderRadius: BorderRadius.circular(18),
+      child: AppAccentBanner(
+        tonal: true,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: colorScheme.surface.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Image.asset(
+                  'assets/logo/pt_mate_icon_opaque.png',
+                  fit: BoxFit.contain,
+                ),
               ),
-              child: Image.asset(
-                'assets/logo/pt_mate_icon_opaque.png',
-                fit: BoxFit.contain,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'PT Mate（PT伴侣）',
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      color: colorScheme.onPrimaryContainer,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '私有种子站点浏览、搜索与下载管理工具',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onPrimaryContainer.withValues(
-                        alpha: 0.82,
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'PT Mate（PT伴侣）',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: colorScheme.onSurface,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Chip(
-                    avatar: const Icon(Icons.verified_outlined, size: 18),
-                    label: Text('当前版本 $version'),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ],
+                    const SizedBox(height: 6),
+                    Text(
+                      '私有种子站点浏览、搜索与下载管理工具',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Chip(
+                      avatar: const Icon(Icons.verified_outlined, size: 18),
+                      label: Text('当前版本 $version'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -26,6 +26,9 @@ class TagFilterBar extends StatelessWidget {
   /// 自定义padding,默认为 EdgeInsets.fromLTRB(12.0, 0, 12.0, 8.0)
   final EdgeInsetsGeometry? padding;
 
+  /// 用于首页移动端的紧凑外观。
+  final bool compact;
+
   const TagFilterBar({
     super.key,
     required this.includedTags,
@@ -33,6 +36,7 @@ class TagFilterBar extends StatelessWidget {
     required this.onIncludedChanged,
     required this.onExcludedChanged,
     this.padding,
+    this.compact = false,
   });
 
   @override
@@ -79,9 +83,41 @@ class TagFilterBar extends StatelessWidget {
             borderColor = tag.color.withValues(alpha: 0.3);
           }
 
+          final chip = AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 8 : 12,
+              vertical: compact ? 4 : 6,
+            ),
+            decoration: BoxDecoration(
+              color: backgroundColor,
+              borderRadius: BorderRadius.circular(compact ? 7 : 8),
+              border: Border.all(color: borderColor, width: compact ? 1 : 1.5),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: compact ? 14 : 16, color: foregroundColor),
+                  SizedBox(width: compact ? 3 : 4),
+                ],
+                Text(
+                  tag.content,
+                  style: TextStyle(
+                    color: foregroundColor,
+                    fontSize: compact ? 12 : 13,
+                    fontWeight: (isIncluded || isExcluded)
+                        ? FontWeight.bold
+                        : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          );
           return Padding(
-            padding: const EdgeInsets.only(right: 8.0),
+            padding: EdgeInsets.only(right: compact ? 5 : 8),
             child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               // 短按: 在未选择↔包含之间切换
               onTap: () {
                 final newIncluded = Set<TagType>.from(includedTags);
@@ -129,37 +165,12 @@ class TagFilterBar extends StatelessWidget {
                 onIncludedChanged(newIncluded);
                 onExcludedChanged(newExcluded);
               },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: backgroundColor,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: borderColor, width: 1.5),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (icon != null) ...[
-                      Icon(icon, size: 16, color: foregroundColor),
-                      const SizedBox(width: 4),
-                    ],
-                    Text(
-                      tag.content,
-                      style: TextStyle(
-                        color: foregroundColor,
-                        fontSize: 13,
-                        fontWeight: (isIncluded || isExcluded)
-                            ? FontWeight.bold
-                            : FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              child: compact
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: chip,
+                    )
+                  : chip,
             ),
           );
         }).toList(),

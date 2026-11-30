@@ -19,6 +19,7 @@ import '../services/downloader/downloader_config.dart';
 import '../services/downloader/downloader_service.dart';
 import '../services/downloader/downloader_models.dart';
 import '../services/local_download_service.dart';
+import '../widgets/app_accent.dart';
 import '../widgets/torrent_download_dialog.dart';
 import '../widgets/cached_network_image.dart';
 import '../widgets/full_screen_image_viewer.dart';
@@ -2187,23 +2188,17 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
         }
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: buildAccentAppBar(
+          context,
           title: Builder(
             builder: (context) {
-              final theme = Theme.of(context);
               final isLargeScreen = ScreenUtils.isLargeScreen(context);
               final maxLines = isLargeScreen ? 1 : 2;
               return Text(
                 widget.torrentItem.name,
                 maxLines: maxLines,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 16,
-                  height: 1.35,
-                  color:
-                      theme.appBarTheme.titleTextStyle?.color ??
-                      theme.appBarTheme.foregroundColor,
-                ),
+                style: const TextStyle(fontSize: 16, height: 1.35),
                 strutStyle: const StrutStyle(
                   forceStrutHeight: true,
                   height: 1.35,
@@ -2351,7 +2346,8 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
                             Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (context) => Scaffold(
-                                  appBar: AppBar(
+                                  appBar: buildAccentAppBar(
+                                    context,
                                     title: Text(
                                       widget.torrentItem.name,
                                       style: const TextStyle(fontSize: 16),
@@ -2376,7 +2372,8 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
                             Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (context) => Scaffold(
-                                  appBar: AppBar(
+                                  appBar: buildAccentAppBar(
+                                    context,
                                     title: Text(
                                       widget.torrentItem.name,
                                       style: const TextStyle(fontSize: 16),

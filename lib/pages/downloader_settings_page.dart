@@ -1,14 +1,17 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../services/storage/storage_service.dart';
 import '../services/downloader/downloader_service.dart';
 import '../services/downloader/downloader_config.dart';
 import '../services/downloader/downloader_models.dart';
+import '../widgets/app_accent.dart';
 import '../widgets/qb_speed_indicator.dart';
 import '../widgets/responsive_layout.dart';
 import '../utils/downloader_utils.dart';
 import '../utils/format.dart';
+
 import 'package:pt_mate/utils/notification_helper.dart';
 
 class DownloaderSettingsPage extends StatefulWidget {
@@ -199,7 +202,8 @@ class _DownloaderSettingsPageState extends State<DownloaderSettingsPage> {
   Widget build(BuildContext context) {
     return ResponsiveLayout(
       currentRoute: '/downloader_settings',
-      appBar: AppBar(
+      appBar: buildAccentAppBar(
+        context,
         title: const Text('下载器设置'),
         leading: IconButton(
           tooltip: '返回',
@@ -494,9 +498,8 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
       Navigator.of(context).pop(_DownloaderEditorResult(cfg, savedPassword));
     } else {
       // 无需异步操作，直接返回结果
-      Navigator.of(
-        context,
-      ).pop(_DownloaderEditorResult(cfg, pwd.isEmpty ? null : pwd));
+      Navigator.of(context)
+          .pop(_DownloaderEditorResult(cfg, pwd.isEmpty ? null : pwd));
     }
   }
 
@@ -756,9 +759,9 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
                                   children: [
                                     Text(
                                       '允许自签名证书',
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleSmall,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall,
                                     ),
                                     const SizedBox(width: 8),
                                     Icon(
@@ -839,12 +842,12 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: _testOk == true
-                                      ? Theme.of(
-                                          context,
-                                        ).colorScheme.onPrimaryContainer
-                                      : Theme.of(
-                                          context,
-                                        ).colorScheme.onErrorContainer,
+                                      ? Theme.of(context)
+                                            .colorScheme
+                                            .onPrimaryContainer
+                                      : Theme.of(context)
+                                            .colorScheme
+                                            .onErrorContainer,
                                 ),
                               ),
                             ),

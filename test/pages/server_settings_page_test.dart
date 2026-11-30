@@ -68,7 +68,7 @@ void main() {
     storage.resetForTest();
   });
 
-  testWidgets('列表末项可滚动到悬浮按钮组上方', (tester) async {
+  testWidgets('手机列表末项可滚动到固定操作栏上方', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -94,13 +94,45 @@ void main() {
       of: find.text('站点 12'),
       matching: find.byType(Card),
     );
-    final topFab = find.byType(FloatingActionButton).first;
+    final addSite = find.byKey(const ValueKey('add-site-button'));
 
     expect(lastCard, findsOneWidget);
-    expect(topFab, findsOneWidget);
+    expect(addSite, findsOneWidget);
     expect(
       tester.getBottomLeft(lastCard).dy,
-      lessThan(tester.getTopLeft(topFab).dy),
+      lessThan(tester.getTopLeft(addSite).dy),
     );
+  });
+
+  testWidgets('桌面配置使用对齐的表头与顶部操作栏', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MaterialApp(home: ServerSettingsPage()));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    for (var attempt = 0; attempt < 50; attempt++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      if (find.text('站点 1').evaluate().isNotEmpty) break;
+    }
+
+    final firstSite = find.text('站点 1');
+    final heading = find.text('站点信息');
+    final addSite = find.byKey(const ValueKey('add-site-button'));
+    expect(firstSite, findsOneWidget);
+    expect(heading, findsOneWidget);
+    expect(find.text('更新时间'), findsOneWidget);
+    expect(
+      tester.getTopLeft(heading).dx,
+      closeTo(tester.getTopLeft(firstSite).dx, 1),
+    );
+    expect(
+      tester.getBottomLeft(addSite).dy,
+      lessThan(tester.getTopLeft(heading).dy),
+    );
+    expect(tester.takeException(), isNull);
   });
 }

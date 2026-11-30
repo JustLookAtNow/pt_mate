@@ -10,6 +10,7 @@ import '../services/storage/storage_service.dart';
 import '../models/app_models.dart';
 import '../services/settings/display_settings_manager.dart';
 import '../services/theme/theme_manager.dart';
+import '../widgets/app_accent.dart';
 import '../widgets/network_timeout_settings_tile.dart';
 import '../widgets/qb_speed_indicator.dart';
 import '../widgets/responsive_layout.dart';
@@ -30,7 +31,8 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return ResponsiveLayout(
       currentRoute: '/settings',
-      appBar: AppBar(
+      appBar: buildAccentAppBar(
+        context,
         title: const Text('设置'),
         actions: const [QbSpeedIndicator()],
       ),

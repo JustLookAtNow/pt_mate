@@ -6,6 +6,7 @@ import '../services/backup_service.dart';
 import '../services/storage/storage_service.dart';
 import '../services/webdav_service.dart';
 import '../models/app_models.dart';
+import '../widgets/app_accent.dart';
 
 import 'package:pt_mate/utils/notification_helper.dart';
 
@@ -829,7 +830,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('备份与恢复')),
+      appBar: buildAccentAppBar(context, title: const Text('备份与恢复')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(

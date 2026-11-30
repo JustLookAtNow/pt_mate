@@ -1,22 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
+
 import 'dart:io';
 import 'dart:math';
+
 import '../models/app_models.dart';
 import '../services/storage/storage_service.dart';
+import '../services/theme/app_tokens.dart';
 import '../services/api/api_service.dart';
 import '../utils/screen_utils.dart';
 import '../services/site_config_service.dart';
 import '../services/site_health_refresh_service.dart';
 import '../services/network/cookie_cloud_service.dart';
+import '../widgets/app_accent.dart';
 import '../widgets/qb_speed_indicator.dart';
 import '../widgets/web_login_widget.dart';
 import '../widgets/responsive_layout.dart';
+import '../widgets/site_appearance.dart';
 
 import '../utils/format.dart';
 import '../utils/reorder_haptic_feedback.dart';
 import '../app.dart';
+
 import 'package:pt_mate/utils/notification_helper.dart';
 
 /// Only used by the isolated secure-storage device-test APKs. This flag is
@@ -26,8 +32,6 @@ const bool _skipSiteConnectionValidationForSecureStorageTest =
     bool.fromEnvironment(
       'SKIP_SITE_CONNECTION_VALIDATION_FOR_SECURE_STORAGE_TEST',
     );
-
-const double _siteListBottomPadding = 160;
 
 class ServerSettingsPage extends StatefulWidget {
   const ServerSettingsPage({super.key});
@@ -674,16 +678,8 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
             const SizedBox(height: 16),
             Text(
               '暂无站点配置',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: Theme.of(context).colorScheme.outline,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '点击右下角按钮添加第一个服务器',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.outline,
-              ),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(color: Theme.of(context).colorScheme.outline),
             ),
           ],
         ),
@@ -691,102 +687,126 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
     );
   }
 
-  Widget _buildTableHeader() {
-    if (!ScreenUtils.isLargeScreen(context)) return const SizedBox.shrink();
-
-    final headerStyle = TextStyle(
-      fontSize: 12,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    );
-
+  Widget _tableRow(List<Widget> cells, Widget trailing) {
+    const flex = [20, 15, 12, 12, 13, 9, 15];
     return Padding(
-      // 16 ListView padding + 10 Card padding = 26 left padding to match row start
-      padding: const EdgeInsets.fromLTRB(26, 6, 26, 8),
+      padding: const EdgeInsetsDirectional.only(start: 14, end: 5),
       child: Row(
         children: [
-          // Match Index (24) + space (6) + Logo (32) + space (6) = 68
-          const SizedBox(width: 68),
-          Expanded(
-            flex:
-                2, // Changed back to 2 to give Site Name space without overflowing
-            child: Text('站点信息', style: headerStyle),
-          ),
-          Expanded(flex: 1, child: Text('上传', style: headerStyle)),
-          Expanded(flex: 1, child: Text('下载', style: headerStyle)),
-          Expanded(flex: 1, child: Text('魔力值', style: headerStyle)),
-          Expanded(
-            flex: 1,
-            child: Center(child: Text('分享率', style: headerStyle)),
-          ),
-          Expanded(
-            flex: 1,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Text('更新时间', style: headerStyle),
-                Icon(Icons.arrow_drop_down, size: 16, color: headerStyle.color),
-              ],
+          for (var i = 0; i < flex.length; i++)
+            Expanded(
+              flex: flex[i],
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: cells[i],
+              ),
             ),
-          ),
-          // Match trailing menu size + safety space.
-          // The trailing menu is an IconButton which is typically 48x48.
-          // Also there is some padding. Let's reserve 40 width.
-          const SizedBox(width: 40),
+          SizedBox(width: 36, child: trailing),
         ],
       ),
     );
   }
 
-  Widget _buildSiteList() {
-    return Expanded(
-      child: _reorderMode
-          ? CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.all(16),
-                  sliver: SliverReorderableList(
-                    itemBuilder: (context, index) => _buildSiteItem(index),
-                    itemCount: _sites.length,
-                    onReorderStart: _onReorderStart,
-                    onReorderEnd: (_) => _endReorderDrag(),
-                    onReorderItem: (oldIndex, newIndex) {
-                      setState(() {
-                        final item = _sites.removeAt(oldIndex);
-                        _sites.insert(
-                          newIndex > oldIndex ? newIndex - 1 : newIndex,
-                          item,
-                        );
-                      });
-                    },
-                  ),
-                ),
-              ],
-            )
-          : Column(
-              children: [
-                _buildTableHeader(),
-                Expanded(
-                  child: ListView.builder(
-                    controller: _siteListScrollController,
-                    padding: const EdgeInsets.fromLTRB(
-                      16,
-                      0,
-                      16,
-                      _siteListBottomPadding,
-                    ),
-                    itemCount: _filteredSites.length,
-                    itemBuilder: (context, index) {
-                      final site = _filteredSites[index];
-                      final isActive = site.id == _activeSiteId;
-                      return KeyedSubtree(
-                        key: _siteItemKeyFor(site.id),
-                        child: _buildSiteCard(site, isActive, index),
-                      );
-                    },
-                  ),
-                ),
-              ],
+  Widget _buildTableHeader() {
+    final colors = Theme.of(context).colorScheme;
+    return ColoredBox(
+      color: siteTint(colors.surface, colors.primary, 0.10),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: DefaultTextStyle(
+          style: TextStyle(
+            fontSize: 12,
+            color: colors.primary,
+            fontWeight: FontWeight.w600,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          child: _tableRow([
+            const Padding(
+              padding: EdgeInsetsDirectional.only(start: 49),
+              child: Text('站点信息'),
             ),
+            const Text('状态'),
+            const Text('上传'),
+            const Text('下载'),
+            const Text('魔力值'),
+            const Text('分享率'),
+            const Text('更新时间', textAlign: TextAlign.end),
+          ], const SizedBox.shrink()),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSiteList({required bool table}) {
+    if (_reorderMode) {
+      return Expanded(
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              sliver: SliverReorderableList(
+                itemBuilder: (context, index) => _buildSiteItem(index),
+                itemCount: _sites.length,
+                onReorderStart: _onReorderStart,
+                onReorderEnd: (_) => _endReorderDrag(),
+                onReorderItem: (oldIndex, newIndex) {
+                  setState(() {
+                    final item = _sites.removeAt(oldIndex);
+                    _sites.insert(
+                      newIndex > oldIndex ? newIndex - 1 : newIndex,
+                      item,
+                    );
+                  });
+                },
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final sites = _filteredSites;
+    if (sites.isEmpty) {
+      return const Expanded(child: Center(child: Text('未找到匹配的站点')));
+    }
+    final list = ListView.builder(
+      controller: _siteListScrollController,
+      padding: table
+          ? EdgeInsets.zero
+          : const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      itemCount: sites.length,
+      itemBuilder: (context, index) {
+        final site = sites[index];
+        return KeyedSubtree(
+          key: _siteItemKeyFor(site.id),
+          child: _buildSiteCard(site, site.id == _activeSiteId, table: table),
+        );
+      },
+    );
+    if (!table) return Expanded(child: list);
+
+    final colors = Theme.of(context).colorScheme;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(26, 0, 26, 18),
+        child: Material(
+          color: colors.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: colors.outlineVariant.withValues(alpha: 0.55),
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              _buildTableHeader(),
+              Expanded(child: list),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -801,18 +821,16 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       margin: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: isActive
-            ? Theme.of(
-                context,
-              ).colorScheme.primaryContainer.withValues(alpha: 0.15)
+            ? Theme.of(context).colorScheme.primaryContainer
+                  .withValues(alpha: 0.15)
             : Theme.of(context).colorScheme.surface,
         shape: RoundedRectangleBorder(
           side: BorderSide(
             color: isActive
                 ? Theme.of(context).colorScheme.primary
                 : (siteColor ??
-                      Theme.of(
-                        context,
-                      ).colorScheme.outlineVariant.withValues(alpha: 0.5)),
+                      Theme.of(context).colorScheme.outlineVariant
+                          .withValues(alpha: 0.5)),
             width: isActive ? 2.0 : 1.0,
           ),
           borderRadius: BorderRadius.circular(12),
@@ -948,20 +966,6 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
     _reorderDragStartPosition = null;
   }
 
-  Color _getStatusColor(HealthStatus? hs) {
-    if (hs == null) return Colors.grey;
-    if (!hs.ok) {
-      if (hs.message != null && hs.message!.contains('超时')) return Colors.grey;
-      return Colors.red;
-    }
-    if (hs.notApplicable) return Colors.green;
-    if (hs.profile?.lastAccess != null &&
-        HealthStatus.isLastAccessOverMonth(hs.profile!.lastAccess)) {
-      return Colors.orange;
-    }
-    return Colors.green;
-  }
-
   String? _extractBriefError(String? message) {
     if (message == null || message.isEmpty) return null;
     var msg = message;
@@ -1031,7 +1035,8 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
 
   Widget _buildDateColumn(HealthStatus? hs) {
     if (hs == null) {
-      return Center(
+      return Align(
+        alignment: AlignmentDirectional.centerEnd,
         child: Text(
           '未连接',
           style: TextStyle(
@@ -1051,7 +1056,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
     } else if (diff.inHours > 0) {
       relativeTime = '${diff.inHours} 小时前';
     } else {
-      relativeTime = '${diff.inMinutes} 分钟前';
+      relativeTime = diff.inMinutes > 0 ? '${diff.inMinutes} 分钟前' : '刚刚';
     }
 
     // 绝对日期（下方）：如果有 lastAccess 则显示用户的最后访问时间，否则兜底显示更新日期
@@ -1065,6 +1070,8 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       children: [
         Text(
           relativeTime,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontSize: 12,
@@ -1081,11 +1088,15 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: 4),
-            Text(
-              dateString,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 11,
+            Flexible(
+              child: Text(
+                dateString,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 11,
+                ),
               ),
             ),
           ],
@@ -1094,766 +1105,702 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
     );
   }
 
-  Widget _buildStatArrow(IconData icon, Color color, String text) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.start,
-      children: [
-        Icon(icon, color: color, size: 14),
-        const SizedBox(width: 4),
-        Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 13),
-              maxLines: 1,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget _buildSiteLogo(SiteConfig site, bool active) {
+    final colors = Theme.of(context).colorScheme;
+    final accent = site.siteColor == null
+        ? colors.primary
+        : Color(site.siteColor!);
+    final cached = _logoPathCache[site.id];
 
-  Widget _buildSiteLogo(SiteConfig site) {
-    final cachedPath = _logoPathCache[site.id];
-    if (cachedPath != null && cachedPath.isNotEmpty) {
-      return Image.asset(
-        cachedPath,
-        width: 40,
-        height: 40,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) {
-          return Image.asset(
-            'assets/sites_icon/_default_nexusphp.png',
-            width: 32,
-            height: 32,
-            fit: BoxFit.cover,
-          );
-        },
-      );
-    }
-
-    return FutureBuilder<String>(
-      future: _getLogoPathFuture(site),
-      builder: (context, snapshot) {
-        final path = snapshot.data;
-        if (path == null || path.isEmpty) {
-          return const Icon(Icons.dns, size: 24, color: Colors.grey);
-        }
-        return Image.asset(
-          path,
-          width: 40,
-          height: 40,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) {
-            return Image.asset(
-              'assets/sites_icon/_default_nexusphp.png',
-              width: 32,
-              height: 32,
-              fit: BoxFit.cover,
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildStatusIndicator(HealthStatus? hs, {required bool isRefreshing}) {
-    final textStyle = TextStyle(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-      fontSize: 11,
-    );
-
-    if (isRefreshing) {
-      return Row(
-        children: [
-          SizedBox(
-            width: 10,
-            height: 10,
-            child: CircularProgressIndicator(
-              strokeWidth: 1.6,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              '刷新中',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: textStyle,
-            ),
-          ),
-        ],
-      );
-    }
-
-    final statusText = _getStatusText(hs);
-    return Row(
-      children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _getStatusColor(hs),
-          ),
-        ),
-        const SizedBox(width: 4),
-        Flexible(
-          child: Text(
-            statusText,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textStyle,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSiteCard(SiteConfig site, bool isActive, int index) {
-    final Color? siteColor = site.siteColor != null
-        ? Color(site.siteColor!)
-        : null;
-    final hs = _healthStatuses[site.id];
-    final isRefreshing =
-        _singleRefreshingSiteIds.contains(site.id) ||
-        _batchRefreshingSiteIds.contains(site.id);
-
-    final isLarge = ScreenUtils.isLargeScreen(context);
-    final statusText = _getStatusText(hs);
-
-    final card = Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(
-        side: BorderSide(
-          color: isActive
-              ? Theme.of(context).colorScheme.primary
-              : Theme.of(
-                  context,
-                ).colorScheme.outlineVariant.withValues(alpha: 0.5),
-          width: isActive ? 2.0 : 1.0,
-        ),
-        borderRadius: BorderRadius.circular(12),
+    Widget image(String path) => ClipRRect(
+      borderRadius: BorderRadius.circular(7),
+      child: Image.asset(
+        path,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) =>
+            Icon(Icons.dns_outlined, size: 21, color: colors.onSurfaceVariant),
       ),
-      color: isActive
-          ? Theme.of(
-              context,
-            ).colorScheme.primaryContainer.withValues(alpha: 0.15)
-          : Theme.of(context).colorScheme.surface,
+    );
+
+    return SizedBox.square(
+      dimension: 39,
       child: Stack(
         clipBehavior: Clip.none,
+        fit: StackFit.expand,
         children: [
-          InkWell(
-            onTap: isActive ? null : () => _setActiveSite(site.id),
-            onLongPress: isLarge ? null : () => _showSiteMenu(site, isActive),
-            borderRadius: BorderRadius.circular(12),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: siteTint(colors.surface, accent, 0.15),
+              borderRadius: BorderRadius.circular(11),
+            ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      // 1. Index & Logo
-                      Container(
-                        width: 24,
-                        height: 24,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: isActive
-                              ? Theme.of(context).colorScheme.primary
-                              : Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerHighest
-                                    .withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: isActive
-                            ? const Icon(
-                                Icons.check,
-                                size: 16,
-                                color: Colors.white,
-                              )
-                            : Text(
-                                '${index + 1}',
-                                style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
+              padding: const EdgeInsets.all(5),
+              child: cached != null
+                  ? image(cached)
+                  : FutureBuilder<String>(
+                      future: _getLogoPathFuture(site),
+                      builder: (_, snapshot) => image(
+                        snapshot.data ??
+                            'assets/sites_icon/_default_nexusphp.png',
                       ),
-                      const SizedBox(width: 6),
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color:
-                                siteColor ??
-                                Theme.of(context).colorScheme.outlineVariant,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: _buildSiteLogo(site),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-
-                      // 2. Identity Column
-                      Expanded(
-                        flex: 2,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              site.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 1),
-                            Text(
-                              hs?.username ?? '未登录',
-                              style: TextStyle(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                                fontSize: 11,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            GestureDetector(
-                              onTap:
-                                  (!isRefreshing &&
-                                      hs != null &&
-                                      (!hs.ok ||
-                                          (hs.profile?.lastAccess != null &&
-                                              HealthStatus.isLastAccessOverMonth(
-                                                hs.profile!.lastAccess,
-                                              ))))
-                                  ? () => _showStatusDetail(hs, statusText)
-                                  : null,
-                              child: _buildStatusIndicator(
-                                hs,
-                                isRefreshing: isRefreshing,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Stats for large screens
-                      if (isLarge)
-                        ...() {
-                          final profile = hs?.profile;
-                          return [
-                            // Upload
-                            Expanded(
-                              flex: 1,
-                              child: profile != null
-                                  ? _buildStatArrow(
-                                      Icons.arrow_upward,
-                                      Colors.green,
-                                      profile.uploadedBytesString,
-                                    )
-                                  : const Text('-'),
-                            ),
-                            // Download
-                            Expanded(
-                              flex: 1,
-                              child: profile != null
-                                  ? _buildStatArrow(
-                                      Icons.arrow_downward,
-                                      Colors.red,
-                                      profile.downloadedBytesString,
-                                    )
-                                  : const Text('-'),
-                            ),
-                            // Seeding (Now Magic points)
-                            Expanded(
-                              flex: 1,
-                              child: profile != null
-                                  ? Row(
-                                      children: [
-                                        Icon(
-                                          Icons.star,
-                                          size: 14,
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.onSurfaceVariant,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Flexible(
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            alignment: Alignment.centerLeft,
-                                            child: Text(
-                                              '${Formatters.bonus(profile.bonus)}${profile.bonusPerHour != null ? ' (${profile.bonusPerHour!.toInt()})' : ''}',
-                                              style: const TextStyle(
-                                                fontSize: 13,
-                                              ),
-                                              maxLines: 1,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : const Text('-'),
-                            ),
-                            // Ratio
-                            Expanded(
-                              flex: 1,
-                              child: profile != null
-                                  ? Center(
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.trending_up,
-                                            size: 14,
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.onSurfaceVariant,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Flexible(
-                                            child: FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              alignment: Alignment.centerLeft,
-                                              child: Text(
-                                                profile.shareRate
-                                                    .toStringAsFixed(2),
-                                                style: const TextStyle(
-                                                  color: Color(0xFF009688),
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 14,
-                                                ),
-                                                maxLines: 1,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    )
-                                  : const Center(child: Text('-')),
-                            ),
-                            // Date
-                            Expanded(flex: 1, child: _buildDateColumn(hs)),
-                          ];
-                        }(),
-
-                      // Date (Both mobile and large)
-                      if (!isLarge)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8.0),
-                          child: _buildDateColumn(hs),
-                        ),
-
-                      // Trailing Menu
-                      if (isLarge) _buildSiteMenuButton(site, isActive),
-                    ],
-                  ),
-
-                  // Stats for Mobile
-                  if (!isLarge)
-                    ...() {
-                      final profile = hs?.profile;
-                      return [
-                        const SizedBox(height: 8),
-                        Divider(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.outlineVariant.withValues(alpha: 0.3),
-                          height: 1,
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            // Upload
-                            Expanded(
-                              child: Center(
-                                child: profile != null
-                                    ? _buildStatArrow(
-                                        Icons.arrow_upward,
-                                        Colors.green,
-                                        profile.uploadedBytesString,
-                                      )
-                                    : const Text(
-                                        '-',
-                                        style: TextStyle(fontSize: 13),
-                                      ),
-                              ),
-                            ),
-                            // Download
-                            Expanded(
-                              child: Center(
-                                child: profile != null
-                                    ? _buildStatArrow(
-                                        Icons.arrow_downward,
-                                        Colors.red,
-                                        profile.downloadedBytesString,
-                                      )
-                                    : const Text(
-                                        '-',
-                                        style: TextStyle(fontSize: 13),
-                                      ),
-                              ),
-                            ),
-                            // Bonus (Magic points)
-                            Expanded(
-                              child: Center(
-                                child: profile != null
-                                    ? Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            Icons.star,
-                                            size: 14,
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.onSurfaceVariant,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Flexible(
-                                            child: FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              alignment: Alignment.centerLeft,
-                                              child: Text(
-                                                '${Formatters.bonus(profile.bonus)}${profile.bonusPerHour != null ? ' (${profile.bonusPerHour!.toInt()})' : ''}',
-                                                style: const TextStyle(
-                                                  fontSize: 13,
-                                                ),
-                                                maxLines: 1,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      )
-                                    : const Text(
-                                        '-',
-                                        style: TextStyle(fontSize: 13),
-                                      ),
-                              ),
-                            ),
-                            // Ratio
-                            Expanded(
-                              child: Center(
-                                child: profile != null
-                                    ? Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            Icons.trending_up,
-                                            size: 14,
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.onSurfaceVariant,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Flexible(
-                                            child: FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              alignment: Alignment.centerLeft,
-                                              child: Text(
-                                                profile.shareRate
-                                                    .toStringAsFixed(2),
-                                                style: const TextStyle(
-                                                  color: Color(0xFF009688),
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 14,
-                                                ),
-                                                maxLines: 1,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      )
-                                    : const Text(
-                                        '-',
-                                        style: TextStyle(fontSize: 14),
-                                      ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ];
-                    }(),
-                ],
-              ),
+                    ),
             ),
           ),
+          if (active)
+            PositionedDirectional(
+              end: -3,
+              bottom: -2,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colors.primary,
+                  border: Border.all(color: colors.surface, width: 1.4),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: Icon(Icons.check, size: 10, color: colors.onPrimary),
+                ),
+              ),
+            ),
         ],
       ),
     );
-
-    // 使用 MediaQuery 限制局部最大字体缩放因子为 1.15，防止在系统字体特别大时卡片挤压溢出
-    final clampedCard = MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        textScaler: MediaQuery.of(
-          context,
-        ).textScaler.clamp(minScaleFactor: 0.8, maxScaleFactor: 1.15),
-      ),
-      child: card,
-    );
-
-    // On mobile we already added the menu, so no need for SwipeableSiteItem anymore.
-    // But we might want to keep it if we still want swipe actions.
-    // Since the new design adds a 3-dots menu button inside the card, we probably don't need the swipe.
-    // However, I'll keep the Swipeable wrapping just in case they like both, but let's just return `clampedCard`.
-    if (!isLarge) {
-      return _SwipeableSiteItem(
-        actions: _buildSwipeActions(context, site, isActive),
-        onTap: isActive ? null : () => _setActiveSite(site.id),
-        onLongPress: null,
-        child: clampedCard,
-      );
-    }
-    return clampedCard;
   }
 
-  Widget _buildTopBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _searchController,
-              focusNode: _searchFocusNode,
-              onChanged: (val) {
-                setState(() {
-                  _searchQuery = val;
-                });
-              },
-              decoration: InputDecoration(
-                hintText: '请输入站点名称',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                prefixIconConstraints: const BoxConstraints(
-                  minWidth: 36,
-                  minHeight: 36,
-                ),
-                isDense: true,
-                filled: true,
-                fillColor: Theme.of(
-                  context,
-                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          if (_reorderMode)
-            Row(
+  Widget _buildStatusChip(HealthStatus? health, bool refreshing) {
+    final colors = Theme.of(context).colorScheme;
+    final connection = SiteConnectionState.fromHealth(health);
+    final statusText = _getStatusText(health);
+    final timeout = connection == SiteConnectionState.offline;
+    final ink = refreshing
+        ? colors.primary
+        : timeout
+        ? SiteConnectionState.warning.foreground(context)
+        : connection.foreground(context);
+    final canShowDetail =
+        !refreshing &&
+        health != null &&
+        (!health.ok ||
+            HealthStatus.isLastAccessOverMonth(health.profile?.lastAccess));
+
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Material(
+        color: siteTint(colors.surface, ink, 0.12),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: canShowDetail
+              ? () => _showStatusDetail(health, statusText)
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                FilledButton.icon(
-                  onPressed: () async {
-                    try {
-                      await StorageService.instance.saveSiteConfigs(
-                        _sites.map((c) => c.copyWith(apiKey: null)).toList(),
-                      );
-                      if (mounted) {
-                        NotificationHelper.showInfo(context, '已保存自定义排序');
-                      }
-                    } catch (e) {
-                      if (mounted) {
-                        NotificationHelper.showError(context, '保存失败: $e');
-                      }
-                    } finally {
-                      if (mounted) {
-                        setState(() {
-                          _reorderMode = false;
-                          _sitesBackup = [];
-                        });
-                      }
-                    }
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+                if (refreshing)
+                  SizedBox.square(
+                    dimension: 9,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.4,
+                      color: ink,
+                    ),
+                  )
+                else
+                  Icon(Icons.circle, size: 5, color: ink),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    refreshing
+                        ? '刷新中'
+                        : timeout
+                        ? '连接超时'
+                        : statusText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: ink,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                  icon: const Icon(Icons.check),
-                  label: const Text('完成'),
-                ),
-                const SizedBox(width: 6),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    if (!mounted) return;
-                    setState(() {
-                      if (_sitesBackup.isNotEmpty) {
-                        _sites = List<SiteConfig>.from(_sitesBackup);
-                      }
-                      _reorderMode = false;
-                      _sitesBackup = [];
-                    });
-                  },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.primary,
-                    side: BorderSide(
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  icon: const Icon(Icons.close),
-                  label: const Text('取消'),
                 ),
               ],
-            )
-          else ...[
-            OutlinedButton.icon(
-              onPressed: () {
-                setState(() {
-                  _sitesBackup = List<SiteConfig>.from(_sites);
-                  _reorderMode = true;
-                });
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-                side: BorderSide(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                minimumSize: const Size(0, 36),
-              ),
-              icon: const Icon(Icons.sort, size: 20),
-              label: const Text('排序', style: TextStyle(fontSize: 13)),
             ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }
 
-  Widget? _buildFloatingActionButtons() {
-    if (_loading || _reorderMode) return null;
-
-    return Builder(
-      builder: (context) {
-        final isLargeScreen = ScreenUtils.isLargeScreen(context);
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
+  List<Widget> _buildSiteStats(MemberProfile? profile, {required bool table}) {
+    final colors = Theme.of(context).colorScheme;
+    final values = profile == null
+        ? const ['—', '—', '—', '—']
+        : [
+            profile.uploadedBytesString,
+            profile.downloadedBytesString,
+            '${Formatters.bonus(profile.bonus)}${profile.bonusPerHour != null ? ' (${profile.bonusPerHour!.toInt()})' : ''}',
+            profile.shareRate.toStringAsFixed(2),
+          ];
+    final accents = [
+      context.semanticColors.seeders,
+      context.semanticColors.leechers,
+      colors.primary,
+      colors.primary,
+    ];
+    const icons = [
+      Icons.arrow_upward,
+      Icons.arrow_downward,
+      Icons.star,
+      Icons.trending_up,
+    ];
+    return [
+      for (var i = 0; i < values.length; i++)
+        Row(
+          mainAxisAlignment: table
+              ? MainAxisAlignment.start
+              : MainAxisAlignment.center,
           children: [
-            isLargeScreen
-                ? FloatingActionButton.extended(
-                    heroTag: 'add_site',
-                    onPressed: _addSite,
-                    tooltip: '新增站点',
-                    icon: const Icon(Icons.add),
-                    label: const Text('新增'),
-                  )
-                : FloatingActionButton(
-                    heroTag: 'add_site',
-                    onPressed: _addSite,
-                    tooltip: '新增站点',
-                    child: const Icon(Icons.add),
+            if (!table && profile != null) ...[
+              Icon(icons[i], size: 13, color: accents[i]),
+              const SizedBox(width: 3),
+            ],
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  values[i],
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: table ? 13 : 12,
+                    color: profile == null
+                        ? colors.onSurfaceVariant
+                        : i == 3
+                        ? colors.primary
+                        : colors.onSurface,
+                    fontWeight: i == 3 && profile != null
+                        ? FontWeight.bold
+                        : FontWeight.w500,
                   ),
-            const SizedBox(height: 16),
-            isLargeScreen
-                ? FloatingActionButton.extended(
-                    heroTag: 'refresh_sites',
-                    onPressed: _healthChecking ? null : _runHealthCheck,
-                    tooltip: _healthChecking ? '正在刷新站点' : '刷新站点',
-                    icon: _healthChecking
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh),
-                    label: Text(_healthChecking ? '刷新中…' : '刷新'),
-                  )
-                : FloatingActionButton(
-                    heroTag: 'refresh_sites',
-                    onPressed: _healthChecking ? null : _runHealthCheck,
-                    tooltip: _healthChecking ? '正在刷新站点' : '刷新站点',
-                    child: _healthChecking
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh),
-                  ),
+                ),
+              ),
+            ),
           ],
-        );
-      },
+        ),
+    ];
+  }
+
+  Widget _buildSiteCard(SiteConfig site, bool active, {required bool table}) {
+    final colors = Theme.of(context).colorScheme;
+    final health = _healthStatuses[site.id];
+    final refreshing =
+        _singleRefreshingSiteIds.contains(site.id) ||
+        _batchRefreshingSiteIds.contains(site.id);
+    final status = _buildStatusChip(health, refreshing);
+    final stats = _buildSiteStats(health?.profile, table: table);
+    final detail = Text(
+      health?.username ?? '未登录',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant),
+    );
+    final name = Text(
+      site.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: table ? 15 : 16,
+        fontWeight: FontWeight.bold,
+        color: colors.onSurface,
+      ),
+    );
+    final onTap = active ? null : () => _setActiveSite(site.id);
+    final surface = colors.surfaceContainerLowest;
+    final background = active
+        ? siteTint(surface, colors.primary, 0.11)
+        : surface;
+
+    if (table) {
+      return MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.2,
+        child: Material(
+          color: background,
+          child: InkWell(
+            onTap: onTap,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: colors.outlineVariant.withValues(alpha: 0.33),
+                  ),
+                  left: BorderSide(
+                    width: 3,
+                    color: active ? colors.primary : Colors.transparent,
+                  ),
+                ),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 65),
+                child: _tableRow([
+                  Row(
+                    children: [
+                      _buildSiteLogo(site, active),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [name, const SizedBox(height: 2), detail],
+                        ),
+                      ),
+                    ],
+                  ),
+                  status,
+                  ...stats,
+                  _buildDateColumn(health),
+                ], _buildSiteMenuButton(site, active)),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final radius = BorderRadius.circular(15);
+    final card = Card(
+      margin: EdgeInsets.zero,
+      color: background,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(
+          color: active
+              ? colors.primary.withValues(alpha: 0.65)
+              : colors.outlineVariant.withValues(alpha: 0.5),
+          width: active ? 1.3 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        onLongPress: () => _showSiteMenu(site, active),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  _buildSiteLogo(site, active),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        name,
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Flexible(child: detail),
+                            const SizedBox(width: 8),
+                            Flexible(flex: 2, child: status),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 100),
+                    child: _buildDateColumn(health),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: siteTint(background, colors.primary, 0.055),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 29),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < stats.length; i++) ...[
+                        if (i > 0)
+                          SizedBox(
+                            height: 14,
+                            child: VerticalDivider(
+                              width: 1,
+                              color: colors.outlineVariant.withValues(
+                                alpha: 0.5,
+                              ),
+                            ),
+                          ),
+                        Expanded(child: stats[i]),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: _SwipeableSiteItem(
+        actions: _buildSwipeActions(context, site, active),
+        onTap: onTap,
+        onLongPress: null,
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.2,
+          child: card,
+        ),
+      ),
     );
   }
 
-  PreferredSizeWidget _buildAppBar(BuildContext context) {
+  Future<void> _finishReorder() async {
+    try {
+      await StorageService.instance.saveSiteConfigs(
+        _sites.map((site) => site.copyWith(apiKey: null)).toList(),
+      );
+      if (mounted) NotificationHelper.showInfo(context, '已保存自定义排序');
+    } catch (e) {
+      if (mounted) NotificationHelper.showError(context, '保存失败: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _reorderMode = false;
+          _sitesBackup = [];
+        });
+      }
+    }
+  }
+
+  void _cancelReorder() {
+    setState(() {
+      if (_sitesBackup.isNotEmpty) {
+        _sites = List<SiteConfig>.from(_sitesBackup);
+      }
+      _reorderMode = false;
+      _sitesBackup = [];
+    });
+  }
+
+  RoundedRectangleBorder get _actionShape =>
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(11));
+
+  Widget _buildActionButtons({required bool inline}) {
+    final refresh = FilledButton.tonalIcon(
+      onPressed: _healthChecking ? null : _runHealthCheck,
+      style: FilledButton.styleFrom(
+        shape: _actionShape,
+        visualDensity: VisualDensity.standard,
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 13),
+      ),
+      icon: _healthChecking
+          ? const SizedBox.square(
+              dimension: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.refresh, size: 18),
+      label: Text(_healthChecking ? '刷新中…' : '刷新'),
+    );
+    final add = FilledButton.icon(
+      key: const ValueKey('add-site-button'),
+      onPressed: _addSite,
+      style: FilledButton.styleFrom(
+        shape: _actionShape,
+        visualDensity: VisualDensity.standard,
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 13),
+      ),
+      icon: const Icon(Icons.add, size: 18),
+      label: const Text('添加站点'),
+    );
+    return Row(
+      mainAxisSize: inline ? MainAxisSize.min : MainAxisSize.max,
+      children: [
+        if (inline) refresh else Expanded(flex: 3, child: refresh),
+        const SizedBox(width: 10),
+        if (inline) add else Expanded(flex: 5, child: add),
+      ],
+    );
+  }
+
+  Widget _buildSearchBar({required bool desktop, required bool inlineActions}) {
+    final colors = Theme.of(context).colorScheme;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(11),
+      borderSide: BorderSide(color: colors.outlineVariant),
+    );
+    final search = TextField(
+      controller: _searchController,
+      focusNode: _searchFocusNode,
+      onChanged: (value) => setState(() => _searchQuery = value),
+      style: Theme.of(context).textTheme.bodyMedium,
+      decoration: InputDecoration(
+        hintText: '搜索站点名称',
+        prefixIcon: Icon(Icons.search, size: 19, color: colors.primary),
+        prefixIconConstraints: const BoxConstraints(minWidth: 40),
+        isDense: true,
+        filled: true,
+        fillColor: colors.surfaceContainerLowest,
+        constraints: const BoxConstraints(minHeight: 42),
+        contentPadding: const EdgeInsets.symmetric(
+          vertical: 13,
+          horizontal: 10,
+        ),
+        border: border,
+        enabledBorder: border.copyWith(
+          borderSide: desktop
+              ? BorderSide(color: colors.outlineVariant.withValues(alpha: 0.6))
+              : BorderSide.none,
+        ),
+      ),
+    );
+
+    final sort = OutlinedButton.icon(
+      onPressed: () => setState(() {
+        _sitesBackup = List<SiteConfig>.from(_sites);
+        _reorderMode = true;
+      }),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: desktop ? colors.primary : AppAccentBanner.foreground,
+        backgroundColor: desktop
+            ? colors.surfaceContainerLowest
+            : Colors.white.withValues(alpha: 0.10),
+        side: BorderSide(
+          color: desktop
+              ? colors.outlineVariant
+              : Colors.white.withValues(alpha: 0.35),
+        ),
+        shape: _actionShape,
+        padding: const EdgeInsets.symmetric(horizontal: 11),
+        minimumSize: const Size(0, 44),
+        visualDensity: VisualDensity.standard,
+      ),
+      icon: const Icon(Icons.sort, size: 18),
+      label: const Text('排序'),
+    );
+
+    final filters = Row(
+      children: [
+        if (inlineActions)
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: search,
+            ),
+          )
+        else
+          Expanded(child: search),
+        if (!_reorderMode) ...[const SizedBox(width: 8), sort],
+      ],
+    );
+    final row = inlineActions && !_reorderMode
+        ? Row(
+            children: [
+              Expanded(child: filters),
+              const SizedBox(width: 12),
+              _buildActionButtons(inline: true),
+            ],
+          )
+        : filters;
+    if (!_reorderMode) return row;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        const SizedBox(height: 8),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: _finishReorder,
+              style: FilledButton.styleFrom(shape: _actionShape),
+              icon: const Icon(Icons.check),
+              label: const Text('完成'),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: _cancelReorder,
+              style: FilledButton.styleFrom(shape: _actionShape),
+              icon: const Icon(Icons.close),
+              label: const Text('取消'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTopBar({required bool desktop, required bool inlineActions}) {
+    final toolbar = _buildSearchBar(
+      desktop: desktop,
+      inlineActions: inlineActions,
+    );
+    if (!desktop) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: AppAccentBanner(
+          showArcs: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 5, 16, 12),
+            child: toolbar,
+          ),
+        ),
+      );
+    }
+
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(26, 22, 26, 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(19),
+        child: AppAccentBanner(
+          tonal: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: siteTint(colors.surface, colors.primary, 0.24),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.dns_outlined,
+                        size: 21,
+                        color: colors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '站点配置',
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: colors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                toolbar,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomActions() {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: siteTint(colors.surface, colors.primary, 0.04),
+        border: Border(
+          top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.55)),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
+        child: _buildActionButtons(inline: false),
+      ),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar(BuildContext context, bool desktop) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final titleStyle = theme.textTheme.titleLarge?.copyWith(
+      fontWeight: FontWeight.bold,
+    );
+    if (!desktop) {
+      return buildAccentAppBar(
+        context,
+        title: const Text('站点配置'),
+        titleTextStyle: titleStyle,
+        actions: const [QbSpeedIndicator()],
+      );
+    }
+
     return AppBar(
-      title: const Text('站点配置'),
+      backgroundColor: colors.surface,
+      foregroundColor: colors.onSurface,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      iconTheme: IconThemeData(color: colors.onSurface),
+      actionsIconTheme: IconThemeData(color: colors.onSurface),
+      titleTextStyle: titleStyle?.copyWith(color: colors.onSurface),
+      title: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: Image.asset(
+              'assets/logo/pt_mate_icon_opaque.png',
+              width: 32,
+              height: 32,
+              excludeFromSemantics: true,
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Text('PT Mate'),
+        ],
+      ),
       actions: const [QbSpeedIndicator()],
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final desktop = ScreenUtils.isLargeScreen(context);
+    final colors = Theme.of(context).colorScheme;
     return ResponsiveLayout(
       currentRoute: '/server_settings',
-      appBar: _buildAppBar(context),
-      floatingActionButton: _buildFloatingActionButtons(),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : PopScope(
-              canPop: !_searchFocusNode.hasFocus,
-              onPopInvokedWithResult: (didPop, result) {
-                if (didPop) return;
-                if (_searchFocusNode.hasFocus) {
-                  _searchFocusNode.unfocus();
-                }
-              },
-              child: Column(
-                children: [
-                  _buildTopBar(),
-                  if (_sites.isEmpty) _buildEmptyState() else _buildSiteList(),
-                ],
+      appBar: _buildAppBar(context, desktop),
+      body: ColoredBox(
+        color: siteTint(colors.surfaceContainerLowest, colors.primary, 0.04),
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : PopScope(
+                canPop: !_searchFocusNode.hasFocus,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop && _searchFocusNode.hasFocus) {
+                    _searchFocusNode.unfocus();
+                  }
+                },
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final table = desktop && constraints.maxWidth >= 730;
+                    return Column(
+                      children: [
+                        _buildTopBar(desktop: desktop, inlineActions: table),
+                        if (_sites.isEmpty)
+                          _buildEmptyState()
+                        else
+                          _buildSiteList(table: table),
+                        if (!table && !_reorderMode) _buildBottomActions(),
+                      ],
+                    );
+                  },
+                ),
               ),
-            ),
+      ),
     );
   }
 }
@@ -2834,7 +2781,8 @@ class _SiteEditPageState extends State<SiteEditPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: buildAccentAppBar(
+        context,
         title: Text(widget.site != null ? '编辑服务器' : '添加服务器'),
         actions: const [QbSpeedIndicator()],
       ),
@@ -2967,9 +2915,9 @@ class _SiteEditPageState extends State<SiteEditPage> {
                                           .textTheme
                                           .bodyMedium
                                           ?.copyWith(
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.onSurfaceVariant,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
                                           ),
                                     ),
                                   ),
@@ -3150,9 +3098,9 @@ class _SiteEditPageState extends State<SiteEditPage> {
                                       : Icons.link,
                                   color: url == template.primaryUrl
                                       ? Theme.of(context).colorScheme.primary
-                                      : Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
+                                      : Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
                                   size: 16,
                                 ),
                                 const SizedBox(width: 6),
@@ -3168,9 +3116,9 @@ class _SiteEditPageState extends State<SiteEditPage> {
                                     '主要',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.primary,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .primary,
                                     ),
                                   ),
                                 ],
@@ -3622,9 +3570,9 @@ class _SiteEditPageState extends State<SiteEditPage> {
                         child: Text(
                           _error!,
                           style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onErrorContainer,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onErrorContainer,
                           ),
                         ),
                       ),
@@ -3652,12 +3600,12 @@ class _SiteEditPageState extends State<SiteEditPage> {
                         ? FloatingActionButton.extended(
                             heroTag: 'test_connection',
                             onPressed: _loading ? null : _testConnection,
-                            backgroundColor: Theme.of(
-                              context,
-                            ).colorScheme.tertiaryContainer,
-                            foregroundColor: Theme.of(
-                              context,
-                            ).colorScheme.onTertiaryContainer,
+                            backgroundColor: Theme.of(context)
+                                .colorScheme
+                                .tertiaryContainer,
+                            foregroundColor: Theme.of(context)
+                                .colorScheme
+                                .onTertiaryContainer,
                             tooltip: '测试',
                             icon: _loading
                                 ? SizedBox(
@@ -3665,9 +3613,9 @@ class _SiteEditPageState extends State<SiteEditPage> {
                                     height: 24,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2.5,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onTertiaryContainer,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onTertiaryContainer,
                                     ),
                                   )
                                 : const Icon(Icons.play_arrow),
@@ -3676,12 +3624,12 @@ class _SiteEditPageState extends State<SiteEditPage> {
                         : FloatingActionButton(
                             heroTag: 'test_connection',
                             onPressed: _loading ? null : _testConnection,
-                            backgroundColor: Theme.of(
-                              context,
-                            ).colorScheme.tertiaryContainer,
-                            foregroundColor: Theme.of(
-                              context,
-                            ).colorScheme.onTertiaryContainer,
+                            backgroundColor: Theme.of(context)
+                                .colorScheme
+                                .tertiaryContainer,
+                            foregroundColor: Theme.of(context)
+                                .colorScheme
+                                .onTertiaryContainer,
                             tooltip: '测试连接',
                             child: _loading
                                 ? SizedBox(
@@ -3689,9 +3637,9 @@ class _SiteEditPageState extends State<SiteEditPage> {
                                     height: 24,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2.5,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onTertiaryContainer,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onTertiaryContainer,
                                     ),
                                   )
                                 : const Icon(Icons.play_arrow),

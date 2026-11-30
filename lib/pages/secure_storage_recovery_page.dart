@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/app_accent.dart';
+
 class SecureStorageRecoveryPage extends StatelessWidget {
   const SecureStorageRecoveryPage({
     super.key,
@@ -72,7 +74,7 @@ class SecureStorageRecoveryPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('安全存储需要处理')),
+      appBar: buildAccentAppBar(context, title: const Text('安全存储需要处理')),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

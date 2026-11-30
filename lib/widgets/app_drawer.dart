@@ -7,6 +7,9 @@ import '../pages/about_page.dart';
 import '../app.dart';
 
 class AppDrawer extends StatelessWidget {
+  static const double _itemVerticalMargin = 2;
+  static const double fixedSidebarFirstItemTop = 18;
+
   final VoidCallback? onSettingsChanged;
   final String? currentRoute;
   final bool isFixedSidebar;
@@ -21,37 +24,20 @@ class AppDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = colorScheme.brightness == Brightness.dark;
-    final drawerHeaderBackground = !isFixedSidebar
-        ? (isDark ? colorScheme.primaryContainer : colorScheme.primary)
-        : colorScheme.surface;
-    final drawerHeaderForeground = !isFixedSidebar
-        ? (isDark ? colorScheme.onPrimaryContainer : colorScheme.onPrimary)
-        : colorScheme.onSurface;
 
     final drawerContent = Material(
       color: colorScheme.surface,
       child: ListView(
-        padding: EdgeInsets.zero, // 移除默认的 padding，让 DrawerHeader 能够延伸到状态栏
+        padding: EdgeInsets.zero,
         children: [
-          // 只在非固定菜单模式下显示 header
-          if (!isFixedSidebar)
-            DrawerHeader(
-              decoration: BoxDecoration(color: drawerHeaderBackground),
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: Text(
-                  'PT Mate',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w600,
-                    color: drawerHeaderForeground,
-                  ),
-                ),
-              ),
+          if (!isFixedSidebar) ...[
+            const _MobileDrawerHeader(),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
+          ] else
+            const SizedBox(
+              height: fixedSidebarFirstItemTop - _itemVerticalMargin,
             ),
-          // 固定菜单模式下添加一些顶部间距
-          if (isFixedSidebar) const SizedBox(height: 16),
           _DrawerItem(
             icon: Icons.home_outlined,
             title: '主页',
@@ -219,6 +205,98 @@ class AppDrawer extends StatelessWidget {
   }
 }
 
+class _MobileDrawerHeader extends StatelessWidget {
+  const _MobileDrawerHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final start = colors.brightness == Brightness.dark
+        ? Color.lerp(colors.primaryContainer, colors.primary, 0.24)!
+        : Color.lerp(colors.primary, colors.onPrimary, 0.07)!;
+    final end = Color.lerp(start, Colors.black, 0.25)!;
+    final facet = Color.lerp(end, Colors.black, 0.5)!.withValues(alpha: 0.30);
+
+    return SizedBox(
+      // 对齐常规手机宽度下关于页的品牌卡片，已包含状态栏区域。
+      height: 160,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: [start, end]),
+        ),
+        child: CustomPaint(
+          painter: _DrawerHeaderFacet(facet),
+          child: SafeArea(
+            bottom: false,
+            minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Align(
+              alignment: AlignmentDirectional.bottomStart,
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Text(
+                        'PT',
+                        textScaler: TextScaler.noScaling,
+                        style: TextStyle(
+                          color: end,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      'PT Mate',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DrawerHeaderFacet extends CustomPainter {
+  const _DrawerHeaderFacet(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final facet = Path()
+      ..moveTo(size.width * 0.93, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height)
+      ..lineTo(size.width * 0.46, size.height)
+      ..close();
+    canvas.drawPath(facet, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_DrawerHeaderFacet oldDelegate) =>
+      color != oldDelegate.color;
+}
+
 class _DrawerItem extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -237,7 +315,10 @@ class _DrawerItem extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      margin: const EdgeInsets.symmetric(
+        horizontal: 8,
+        vertical: AppDrawer._itemVerticalMargin,
+      ),
       child: Material(
         color: isActive ? colorScheme.primaryContainer : Colors.transparent,
         borderRadius: BorderRadius.circular(8),

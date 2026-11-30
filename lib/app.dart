@@ -40,10 +40,13 @@ import 'services/downloader/downloader_models.dart';
 import 'services/local_download_service.dart';
 
 import 'pages/server_settings_page.dart';
+import 'widgets/app_accent.dart';
+import 'widgets/app_drawer.dart';
 import 'widgets/qb_speed_indicator.dart';
 import 'widgets/batch_progress_card.dart';
 import 'widgets/home_search_dialog.dart';
 import 'widgets/responsive_layout.dart';
+import 'widgets/site_selection_dialog.dart';
 import 'widgets/torrent_download_dialog.dart';
 import 'widgets/torrent_list_item.dart';
 import 'widgets/torrent_list_skeleton.dart';
@@ -410,684 +413,6 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _isDisposed = true;
     super.dispose();
-  }
-}
-
-class _SiteSelectionDialog extends StatefulWidget {
-  final List<SiteConfig> sites;
-  final String activeSiteId;
-
-  const _SiteSelectionDialog({required this.sites, required this.activeSiteId});
-
-  @override
-  State<_SiteSelectionDialog> createState() => _SiteSelectionDialogState();
-}
-
-class _SiteSelectionDialogState extends State<_SiteSelectionDialog> {
-  late String _selectedSiteId;
-  late TextEditingController _searchController;
-  late List<SiteConfig> _filteredSites;
-  bool _isGridView = true;
-  Map<String, HealthStatus> _healthStatuses = {};
-  late ScrollController _scrollController;
-  final Map<String, GlobalKey> _siteItemKeys = {};
-
-  final Map<String, String> _logoPathCache = {};
-  final Map<String, Future<String>> _logoPathFutureCache = {};
-
-  Future<String> _resolveLogoPath(SiteConfig site) async {
-    final cached = _logoPathCache[site.id];
-    if (cached != null && cached.isNotEmpty) return cached;
-
-    String path = 'assets/sites_icon/_default_nexusphp.png';
-    try {
-      final template = await SiteConfigService.getTemplateById(
-        site.templateId,
-        site.siteType,
-      );
-      final logo = template?.logo;
-      if (logo != null && logo.isNotEmpty) {
-        final lower = logo.toLowerCase();
-        path = lower.endsWith('.png')
-            ? logo
-            : (logo.contains('.')
-                  ? '${logo.substring(0, logo.lastIndexOf('.'))}.png'
-                  : logo);
-      }
-    } catch (_) {}
-
-    _logoPathCache[site.id] = path;
-    return path;
-  }
-
-  Future<String> _getLogoPathFuture(SiteConfig site) {
-    final cached = _logoPathCache[site.id];
-    if (cached != null && cached.isNotEmpty) {
-      return SynchronousFuture<String>(cached);
-    }
-
-    return _logoPathFutureCache.putIfAbsent(
-      site.id,
-      () => _resolveLogoPath(site),
-    );
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedSiteId = widget.activeSiteId;
-    _searchController = TextEditingController();
-    _filteredSites = widget.sites;
-    _scrollController = ScrollController();
-    _loadHealthStatuses();
-
-    // 在首帧渲染后滚动到当前选中的站点
-    _scheduleScrollToActiveSite();
-  }
-
-  void _scheduleScrollToActiveSite() {
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToActiveSite());
-  }
-
-  GlobalKey _itemKeyForSite(String siteId) {
-    return _siteItemKeys.putIfAbsent(
-      siteId,
-      () => GlobalKey(debugLabel: 'site-item-$siteId'),
-    );
-  }
-
-  double _alignmentForItem(BuildContext itemContext) {
-    final itemBox = itemContext.findRenderObject() as RenderBox?;
-    final itemHeight = itemBox?.size.height ?? 0.0;
-    final viewportHeight = _scrollController.hasClients
-        ? _scrollController.position.viewportDimension
-        : 0.0;
-
-    if (viewportHeight <= 0 ||
-        itemHeight <= 0 ||
-        itemHeight >= viewportHeight) {
-      return _isGridView ? 0.12 : 0.06;
-    }
-
-    final desiredTopInset = _isGridView
-        ? viewportHeight * 0.16
-        : viewportHeight * 0.08;
-    final travelRange = viewportHeight - itemHeight;
-    return (desiredTopInset / travelRange).clamp(0.0, 1.0);
-  }
-
-  void _ensureActiveSiteVisible(BuildContext itemContext) {
-    Scrollable.ensureVisible(
-      itemContext,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-      alignment: _alignmentForItem(itemContext),
-      alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
-    );
-  }
-
-  void _scrollToActiveSite() {
-    if (!mounted || _selectedSiteId.isEmpty || !_scrollController.hasClients) {
-      return;
-    }
-
-    final index = _filteredSites.indexWhere((s) => s.id == _selectedSiteId);
-    if (index == -1) return;
-
-    final isLargeScreen = ScreenUtils.isLargeScreen(context);
-    final size = MediaQuery.of(context).size;
-    final dialogWidth = isLargeScreen ? 680.0 : size.width * 0.92;
-
-    // 先粗定位，再在下一帧用 ensureVisible 做精准定位。
-    double roughOffset = 0;
-    if (_isGridView) {
-      final crossAxisCount = isLargeScreen ? 5 : 3;
-      final horizontalPadding = 24.0 * 2;
-      final spacing = 12.0;
-      final availableWidth = dialogWidth - horizontalPadding;
-      final itemWidth =
-          (availableWidth - (crossAxisCount - 1) * spacing) / crossAxisCount;
-      final itemHeight = itemWidth; // childAspectRatio: 1.0
-      final row = index ~/ crossAxisCount;
-      roughOffset = (row * (itemHeight + spacing)).clamp(0.0, double.infinity);
-    } else {
-      const itemHeight = 74.0;
-      roughOffset = (index * itemHeight).clamp(0.0, double.infinity);
-    }
-
-    final directContext = _siteItemKeys[_selectedSiteId]?.currentContext;
-    if (directContext != null) {
-      _ensureActiveSiteVisible(directContext);
-      return;
-    }
-
-    final position = _scrollController.position;
-    final clampedOffset = roughOffset.clamp(0.0, position.maxScrollExtent);
-    _scrollController.jumpTo(clampedOffset);
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final itemContext = _siteItemKeys[_selectedSiteId]?.currentContext;
-      if (itemContext == null) return;
-      _ensureActiveSiteVisible(itemContext);
-    });
-  }
-
-  void _refreshVisibleKeys() {
-    final visibleSiteIds = _filteredSites.map((s) => s.id).toSet();
-    _siteItemKeys.removeWhere((siteId, _) => !visibleSiteIds.contains(siteId));
-  }
-
-  void _handleViewModeChanged(bool nextGridView) {
-    if (_isGridView == nextGridView) return;
-    setState(() => _isGridView = nextGridView);
-    _scheduleScrollToActiveSite();
-  }
-
-  Future<void> _loadHealthStatuses() async {
-    final map = await StorageService.instance.loadHealthStatuses();
-    if (mounted) {
-      setState(() {
-        _healthStatuses = map.map(
-          (siteId, json) => MapEntry(siteId, HealthStatus.fromJson(json)),
-        );
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _filterSites(String keyword) {
-    setState(() {
-      if (keyword.isEmpty) {
-        _filteredSites = widget.sites;
-      } else {
-        final lowerKeyword = keyword.toLowerCase();
-        _filteredSites = widget.sites.where((s) {
-          return s.name.toLowerCase().contains(lowerKeyword) ||
-              s.baseUrl.toLowerCase().contains(lowerKeyword);
-        }).toList();
-      }
-      _refreshVisibleKeys();
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant _SiteSelectionDialog oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!listEquals(oldWidget.sites, widget.sites)) {
-      _refreshVisibleKeys();
-    }
-  }
-
-  Color _getStatusColor(HealthStatus? hs) {
-    if (hs == null) return Colors.grey;
-    if (!hs.ok) {
-      if (hs.message != null && hs.message!.contains('超时')) return Colors.grey;
-      return Colors.red;
-    }
-    if (hs.notApplicable) return Colors.green;
-    if (hs.profile?.lastAccess != null &&
-        HealthStatus.isLastAccessOverMonth(hs.profile!.lastAccess)) {
-      return Colors.orange;
-    }
-    return Colors.green;
-  }
-
-  String _getStatusText(HealthStatus? hs) {
-    if (hs == null) return '未知';
-    if (!hs.ok) {
-      if (hs.message != null && hs.message!.contains('超时')) return '离线';
-      return '异常';
-    }
-    if (hs.notApplicable) return '正常';
-    if (hs.profile?.lastAccess != null &&
-        HealthStatus.isLastAccessOverMonth(hs.profile!.lastAccess)) {
-      return '警告';
-    }
-    return '正常';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isLargeScreen = ScreenUtils.isLargeScreen(context);
-    final size = MediaQuery.of(context).size;
-    final dialogWidth = isLargeScreen ? 680.0 : size.width * 0.92;
-    final dialogHeight = isLargeScreen ? 600.0 : size.height * 0.5;
-
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      clipBehavior: Clip.antiAlias,
-      child: Container(
-        width: dialogWidth,
-        height: dialogHeight,
-        color: theme.colorScheme.surface,
-        child: Column(
-          children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 16, 0),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer.withValues(
-                        alpha: 0.2,
-                      ),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      Icons.swap_horiz,
-                      color: theme.colorScheme.primary,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    '切换站点',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
-                    style: IconButton.styleFrom(
-                      backgroundColor: theme.colorScheme.surfaceContainerHighest
-                          .withValues(alpha: 0.4),
-                      padding: const EdgeInsets.all(8),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Search and Toggle
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      onTapOutside: (event) => FocusScope.of(context).unfocus(),
-                      decoration: InputDecoration(
-                        hintText: '搜索站点名称或网址',
-                        prefixIcon: const Icon(Icons.search, size: 20),
-                        filled: true,
-                        fillColor: theme.colorScheme.surfaceContainerHighest
-                            .withValues(alpha: 0.3),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 12,
-                        ),
-                      ),
-                      onChanged: _filterSites,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHighest
-                          .withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _buildToggleButton(
-                          Icons.grid_view_rounded,
-                          _isGridView,
-                          () => _handleViewModeChanged(true),
-                        ),
-                        _buildToggleButton(
-                          Icons.format_list_bulleted_rounded,
-                          !_isGridView,
-                          () => _handleViewModeChanged(false),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // Sites List
-            Expanded(
-              child: _filteredSites.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.search_off,
-                            size: 48,
-                            color: theme.colorScheme.outline,
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            '未找到匹配的站点',
-                            style: TextStyle(color: theme.colorScheme.outline),
-                          ),
-                        ],
-                      ),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: _isGridView
-                          ? GridView.builder(
-                              controller: _scrollController,
-                              padding: const EdgeInsets.only(bottom: 24),
-                              itemCount: _filteredSites.length,
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: isLargeScreen ? 5 : 3,
-                                    mainAxisSpacing: 12,
-                                    crossAxisSpacing: 12,
-                                    childAspectRatio: 1.0,
-                                  ),
-                              itemBuilder: (context, index) {
-                                final site = _filteredSites[index];
-                                return KeyedSubtree(
-                                  key: _itemKeyForSite(site.id),
-                                  child: _buildGridItem(site),
-                                );
-                              },
-                            )
-                          : ListView.builder(
-                              controller: _scrollController,
-                              padding: const EdgeInsets.only(bottom: 24),
-                              itemCount: _filteredSites.length,
-                              itemBuilder: (context, index) {
-                                final site = _filteredSites[index];
-                                return KeyedSubtree(
-                                  key: _itemKeyForSite(site.id),
-                                  child: _buildListItem(site),
-                                );
-                              },
-                            ),
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildToggleButton(IconData icon, bool active, VoidCallback onTap) {
-    final theme = Theme.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: active ? theme.colorScheme.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(
-          icon,
-          size: 18,
-          color: active
-              ? theme.colorScheme.onPrimary
-              : theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGridItem(SiteConfig site) {
-    final isSelected = site.id == _selectedSiteId;
-    final theme = Theme.of(context);
-    final hs = _healthStatuses[site.id];
-
-    return InkWell(
-      onTap: () => Navigator.of(context).pop(site.id),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected
-                ? theme.colorScheme.primary
-                : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-            width: isSelected ? 1.5 : 1,
-          ),
-          color: isSelected
-              ? theme.colorScheme.primaryContainer.withValues(alpha: 0.15)
-              : Colors.transparent,
-        ),
-        child: Stack(
-          children: [
-            if (isSelected)
-              Positioned(
-                top: 8,
-                right: 8,
-                child: Icon(
-                  Icons.check_circle,
-                  color: theme.colorScheme.primary,
-                  size: 18,
-                ),
-              ),
-            Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _buildSiteLogo(site, isSelected, 30),
-                  const SizedBox(height: 4),
-                  Text(
-                    site.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  _buildStatusRow(hs),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildListItem(SiteConfig site) {
-    final isSelected = site.id == _selectedSiteId;
-    final theme = Theme.of(context);
-    final hs = _healthStatuses[site.id];
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: InkWell(
-        onTap: () => Navigator.of(context).pop(site.id),
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? theme.colorScheme.primary
-                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-              width: isSelected ? 1.5 : 1,
-            ),
-            color: isSelected
-                ? theme.colorScheme.primaryContainer.withValues(alpha: 0.15)
-                : Colors.transparent,
-          ),
-          child: Row(
-            children: [
-              _buildSiteLogo(site, isSelected, 30),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            site.name,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              fontWeight: isSelected
-                                  ? FontWeight.bold
-                                  : FontWeight.w500,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (isSelected) ...[
-                          const SizedBox(width: 6),
-                          Icon(
-                            Icons.check_circle,
-                            color: theme.colorScheme.primary,
-                            size: 16,
-                          ),
-                        ],
-                      ],
-                    ),
-                    Text(
-                      site.baseUrl,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.outline,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              _buildStatusRow(hs),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatusRow(HealthStatus? hs) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(
-            color: _getStatusColor(hs),
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          _getStatusText(hs),
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            fontSize: 11,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSiteLogo(SiteConfig site, bool isSelected, double size) {
-    final theme = Theme.of(context);
-    final Color? siteColor = site.siteColor != null
-        ? Color(site.siteColor!)
-        : null;
-
-    final cachedPath = _logoPathCache[site.id];
-    if (cachedPath != null && cachedPath.isNotEmpty) {
-      return Container(
-        width: size,
-        height: size,
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? theme.colorScheme.primaryContainer.withValues(alpha: 0.2)
-              : (siteColor?.withValues(alpha: 0.1) ??
-                    theme.colorScheme.surfaceContainerHighest.withValues(
-                      alpha: 0.3,
-                    )),
-          shape: BoxShape.circle,
-        ),
-        child: ClipOval(
-          child: Image.asset(
-            cachedPath,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return Icon(
-                Icons.dns,
-                size: size * 0.6,
-                color: theme.colorScheme.onSurfaceVariant,
-              );
-            },
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      width: size,
-      height: size,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: isSelected
-            ? theme.colorScheme.primaryContainer.withValues(alpha: 0.2)
-            : (siteColor?.withValues(alpha: 0.1) ??
-                  theme.colorScheme.surfaceContainerHighest.withValues(
-                    alpha: 0.3,
-                  )),
-        shape: BoxShape.circle,
-      ),
-      child: FutureBuilder<String>(
-        future: _getLogoPathFuture(site),
-        builder: (context, snapshot) {
-          final path = snapshot.data;
-          if (path == null || path.isEmpty) {
-            return Icon(
-              Icons.dns,
-              size: size * 0.6,
-              color: theme.colorScheme.onSurfaceVariant,
-            );
-          }
-          return ClipOval(
-            child: Image.asset(
-              path,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) {
-                return Icon(
-                  Icons.dns,
-                  size: size * 0.6,
-                  color: theme.colorScheme.onSurfaceVariant,
-                );
-              },
-            ),
-          );
-        },
-      ),
-    );
   }
 }
 
@@ -1718,13 +1043,10 @@ class _HomePageState extends State<HomePage> {
   int _reloadScheduleGeneration = 0;
   bool _hasInitializedSiteContext = false;
 
-  // 统一头部（用户信息 + 搜索栏）滚动进度控制
+  // 分类和快捷标签随首页列表收起。
   double _headerProgress = 1.0; // 0.0=隐藏, 1.0=完全显示
   double _lastScrollOffset = 0.0; // 上次滚动位置
   static const double _maxHideDistance = 200.0; // 累计滚动200px完全隐藏/显示
-
-  // 切换站点 FAB 按钮的显示状态（向上滑动隐藏，向下滑动显示）
-  bool _fabVisible = true;
 
   @override
   void initState() {
@@ -1769,7 +1091,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildAppBarLogo(SiteConfig site) {
+  Widget _buildHomeSiteLogo(SiteConfig site) {
     final theme = Theme.of(context);
     final Color? siteColor = site.siteColor != null
         ? Color(site.siteColor!)
@@ -1909,7 +1231,6 @@ class _HomePageState extends State<HomePage> {
       _sortBy = 'none';
       _sortAscending = false;
       _headerProgress = 1.0;
-      _fabVisible = true;
       _lastScrollOffset = 0.0;
     });
 
@@ -2054,39 +1375,13 @@ class _HomePageState extends State<HomePage> {
     final delta = currentOffset - _lastScrollOffset;
     _lastScrollOffset = currentOffset;
 
-    // 基于滚动距离的连续进度控制：向下滚动逐步隐藏，向上滚动逐步显示
-    double newProgress = _headerProgress;
-    bool shouldUpdateFab = false;
-    bool nextFabVisible = _fabVisible;
-
-    if (delta > 0) {
-      // 向下滚动（内容上移）：减少头部显示进度，隐藏 FAB
-      newProgress = (newProgress - delta / _maxHideDistance).clamp(0.0, 1.0);
-      if (_fabVisible) {
-        nextFabVisible = false;
-        shouldUpdateFab = true;
-      }
-    } else if (delta < 0) {
-      // 向上滚动（内容下移）：增加头部显示进度，显示 FAB
-      newProgress = (newProgress + (-delta) / _maxHideDistance).clamp(0.0, 1.0);
-      if (!_fabVisible) {
-        nextFabVisible = true;
-        shouldUpdateFab = true;
-      }
-    }
-
-    if (newProgress != _headerProgress || shouldUpdateFab) {
-      // 优化：使用 WidgetsBinding 确保在布局完成后更新状态，
-      // 避免在 resize 等导致 layout 的过程中触发 setState 报错
+    final progress = (_headerProgress - delta / _maxHideDistance).clamp(
+      0.0,
+      1.0,
+    );
+    if (progress != _headerProgress) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          setState(() {
-            _headerProgress = newProgress;
-            if (shouldUpdateFab) {
-              _fabVisible = nextFabVisible;
-            }
-          });
-        }
+        if (mounted) setState(() => _headerProgress = progress);
       });
     }
 
@@ -2104,227 +1399,274 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// 统一头部组件（搜索栏 + 标签筛选）
-  Widget _buildHeaderPanel(BuildContext context, AppState appState) {
-    final supportsCategories = _currentSite?.features.supportCategories ?? true;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildHomeSiteLabel({
+    required String name,
+    required Color foreground,
+    required bool showChevron,
+  }) {
+    final site = _currentSite;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        // 搜索栏与筛选、排序行
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  // 分类按钮 - 仅在站点支持分类搜索功能时显示
-                  if (supportsCategories)
-                    Expanded(
-                      child: TextButton.icon(
-                        onPressed: _showSearchDialog,
-                        icon: const Icon(Icons.category, size: 18),
-                        label: Text(
-                          _selectedCategoryDisplayName,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        style: TextButton.styleFrom(
-                          alignment: Alignment.centerLeft,
-                          backgroundColor: Theme.of(context)
-                              .colorScheme
-                              .primaryContainer,
-                          foregroundColor: Theme.of(context)
-                              .colorScheme
-                              .onPrimaryContainer,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 10,
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (!supportsCategories) const Spacer(),
-                  const SizedBox(width: 8),
-                  if (_currentSite?.features.supportCollection == true)
-                    Tooltip(
-                      message: _onlyFavorites ? '显示全部' : '仅显示收藏',
-                      child: TextButton.icon(
-                        onPressed: () {
-                          if (mounted) {
-                            setState(() {
-                              _onlyFavorites = !_onlyFavorites;
-                            });
-                          }
-                          _submitSearch();
-                        },
-                        icon: Icon(
-                          _onlyFavorites
-                              ? Icons.favorite
-                              : Icons.favorite_border,
-                          color: _onlyFavorites
-                              ? Theme.of(context).colorScheme.secondary
-                              : null,
-                        ),
-                        label: const Text('收藏'),
-                      ),
-                    ),
-                  const SizedBox(width: 8),
-                  PopupMenuButton<String>(
-                    onSelected: _onSortSelected,
-                    icon: Icon(
-                      Icons.sort,
-                      color: _sortBy == 'none'
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).colorScheme.secondary,
-                    ),
-                    tooltip: '排序',
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: 'none',
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: _sortBy == 'none'
-                                ? Theme.of(context).colorScheme.primary
-                                      .withValues(alpha: 0.1)
-                                : null,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.clear,
-                                color: _sortBy == 'none'
-                                    ? Theme.of(context).colorScheme.secondary
-                                    : null,
-                              ),
-                              const SizedBox(width: 8),
-                              const Text('默认排序'),
-                            ],
-                          ),
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'size',
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: _sortBy == 'size'
-                                ? Theme.of(context).colorScheme.primary
-                                      .withValues(alpha: 0.1)
-                                : null,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _sortBy == 'size' && _sortAscending
-                                    ? Icons.arrow_upward
-                                    : Icons.arrow_downward,
-                                color: _sortBy == 'size'
-                                    ? Theme.of(context).colorScheme.secondary
-                                    : null,
-                              ),
-                              const SizedBox(width: 8),
-                              const Text('按大小排序'),
-                            ],
-                          ),
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'upload',
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: _sortBy == 'upload'
-                                ? Theme.of(context).colorScheme.primary
-                                      .withValues(alpha: 0.1)
-                                : null,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _sortBy == 'upload' && _sortAscending
-                                    ? Icons.arrow_upward
-                                    : Icons.arrow_downward,
-                                color: _sortBy == 'upload'
-                                    ? Theme.of(context).colorScheme.secondary
-                                    : null,
-                              ),
-                              const SizedBox(width: 8),
-                              const Text('按上传量排序'),
-                            ],
-                          ),
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'download',
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: _sortBy == 'download'
-                                ? Theme.of(context).colorScheme.primary
-                                      .withValues(alpha: 0.1)
-                                : null,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _sortBy == 'download' && _sortAscending
-                                    ? Icons.arrow_upward
-                                    : Icons.arrow_downward,
-                                color: _sortBy == 'download'
-                                    ? Theme.of(context).colorScheme.secondary
-                                    : null,
-                              ),
-                              const SizedBox(width: 8),
-                              const Text('按下载量排序'),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ],
+        if (site != null) ...[
+          _buildHomeSiteLogo(site),
+          const SizedBox(width: 7),
+        ],
+        Flexible(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: foreground, fontWeight: FontWeight.bold),
           ),
         ),
-        TagFilterBar(
-          includedTags: _includedTags,
-          excludedTags: _excludedTags,
-          onIncludedChanged: (tags) {
-            setState(() {
-              _includedTags.clear();
-              _includedTags.addAll(tags);
-            });
-          },
-          onExcludedChanged: (tags) {
-            setState(() {
-              _excludedTags.clear();
-              _excludedTags.addAll(tags);
-            });
-          },
-        ),
+        if (showChevron) Icon(Icons.chevron_right, size: 17, color: foreground),
       ],
+    );
+  }
+
+  Widget _buildHomeToolbar(BuildContext context, {required bool desktop}) {
+    final colors = Theme.of(context).colorScheme;
+    final site = _currentSite;
+    final searchAndSort = Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            key: const ValueKey('home-feed-search'),
+            onPressed: _isSelectionMode ? null : _showSearchDialog,
+            icon: const Icon(Icons.search, size: 19),
+            label: const Text('搜索资源'),
+            style: OutlinedButton.styleFrom(
+              alignment: Alignment.centerLeft,
+              backgroundColor: colors.surfaceContainerLowest,
+              foregroundColor: colors.onSurfaceVariant,
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              side: BorderSide(color: colors.outlineVariant),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        _buildHomeSortMenu(context, desktop: desktop),
+      ],
+    );
+
+    if (!desktop) return searchAndSort;
+
+    return DecoratedBox(
+      key: const ValueKey('home-feed-toolbar'),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        child: Row(
+          children: [
+            if (site != null) ...[
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: Tooltip(
+                  message: site.name,
+                  child: _buildHomeSiteLabel(
+                    name: site.name,
+                    foreground: colors.onSurface,
+                    showChevron: false,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+            ],
+            OutlinedButton.icon(
+              key: const ValueKey('home-feed-switch-site'),
+              onPressed: _isSelectionMode ? null : _showSiteSelectionDialog,
+              icon: const Icon(Icons.swap_horiz, size: 18),
+              label: const Text('切换站点'),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                foregroundColor: colors.primary,
+                side: BorderSide(color: colors.outlineVariant),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(child: searchAndSort),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHomeSortMenu(BuildContext context, {required bool desktop}) {
+    const options = {
+      'none': '默认排序',
+      'size': '按大小排序',
+      'upload': '按上传量排序',
+      'download': '按下载量排序',
+    };
+    final isSorted = _sortBy != 'none';
+    final colors = Theme.of(context).colorScheme;
+    final foreground = desktop
+        ? (isSorted ? colors.onPrimaryContainer : colors.onSurfaceVariant)
+        : AppAccentBanner.foreground;
+    final selectedBackground = desktop
+        ? colors.primaryContainer
+        : foreground.withValues(alpha: 0.18);
+    return PopupMenuButton<String>(
+      key: const ValueKey('home-feed-sort'),
+      onSelected: _onSortSelected,
+      tooltip: '排序',
+      child: Container(
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: isSorted ? selectedBackground : null,
+          border: Border.all(
+            color: desktop ? colors.outlineVariant : Colors.white54,
+          ),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.sort, color: foreground, size: 19),
+            const SizedBox(width: 6),
+            Text('排序', style: TextStyle(color: foreground)),
+          ],
+        ),
+      ),
+      itemBuilder: (context) => [
+        for (final option in options.entries)
+          PopupMenuItem<String>(
+            value: option.key,
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              selected: _sortBy == option.key,
+              leading: Icon(
+                option.key == 'none'
+                    ? Icons.clear
+                    : _sortBy == option.key && _sortAscending
+                    ? Icons.arrow_upward
+                    : Icons.arrow_downward,
+              ),
+              title: Text(option.value),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildHomeFilters(BuildContext context, {required bool desktop}) {
+    final site = _currentSite;
+    final colors = Theme.of(context).colorScheme;
+    final showCategory = site?.features.supportCategories ?? false;
+    final showFavorites = site?.features.supportCollection ?? false;
+    final tags = TagFilterBar(
+      padding: EdgeInsets.zero,
+      compact: !desktop,
+      includedTags: _includedTags,
+      excludedTags: _excludedTags,
+      onIncludedChanged: (tags) => setState(() {
+        _includedTags
+          ..clear()
+          ..addAll(tags);
+      }),
+      onExcludedChanged: (tags) => setState(() {
+        _excludedTags
+          ..clear()
+          ..addAll(tags);
+      }),
+    );
+    final category = Tooltip(
+      message: _selectedCategoryDisplayName,
+      excludeFromSemantics: true,
+      child: TextButton(
+        key: const ValueKey('home-feed-category'),
+        onPressed: _showSearchDialog,
+        style: TextButton.styleFrom(
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          backgroundColor: colors.primaryContainer,
+          foregroundColor: colors.onPrimaryContainer,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.category_outlined, size: 17),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                _selectedCategoryDisplayName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 5),
+            const Icon(Icons.expand_more, size: 16),
+          ],
+        ),
+      ),
+    );
+    final favorites = Tooltip(
+      message: _onlyFavorites ? '显示全部' : '仅显示收藏',
+      child: OutlinedButton.icon(
+        onPressed: () {
+          setState(() => _onlyFavorites = !_onlyFavorites);
+          _submitSearch();
+        },
+        icon: Icon(
+          _onlyFavorites ? Icons.favorite : Icons.favorite_border,
+          size: 17,
+        ),
+        label: const Text('收藏'),
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          backgroundColor: _onlyFavorites ? colors.secondaryContainer : null,
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+      ),
+    );
+    return Padding(
+      padding: desktop
+          ? const EdgeInsets.symmetric(vertical: 9)
+          : const EdgeInsets.fromLTRB(12, 5, 12, 7),
+      child: desktop
+          ? Row(
+              children: [
+                if (showCategory)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 220),
+                    child: category,
+                  ),
+                if (showCategory && showFavorites) const SizedBox(width: 6),
+                if (showFavorites) favorites,
+                if (showCategory || showFavorites) const SizedBox(width: 14),
+                Expanded(child: tags),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (showCategory || showFavorites) ...[
+                  Row(
+                    children: [
+                      if (showCategory) Flexible(child: category),
+                      if (showCategory && showFavorites)
+                        const SizedBox(width: 6),
+                      if (showFavorites) favorites,
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                ],
+                tags,
+              ],
+            ),
     );
   }
 
@@ -2389,7 +1731,6 @@ class _HomePageState extends State<HomePage> {
         _sortAscending = false;
         // 重置显示状态
         _headerProgress = 1.0;
-        _fabVisible = true;
         _lastScrollOffset = 0.0;
       });
 
@@ -3029,7 +2370,7 @@ class _HomePageState extends State<HomePage> {
     final selectedSiteId = await showDialog<String>(
       context: context,
       builder: (context) =>
-          _SiteSelectionDialog(sites: sitesData, activeSiteId: activeSiteId),
+          SiteSelectionDialog(sites: sitesData, activeSiteId: activeSiteId),
     );
 
     if (selectedSiteId != null && selectedSiteId != activeSiteId && mounted) {
@@ -3076,6 +2417,7 @@ class _HomePageState extends State<HomePage> {
           _scheduleSiteReload(activeSite, appState.configVersion);
         }
 
+        final appBar = _buildHomeAppBar(context);
         return PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, result) async {
@@ -3119,70 +2461,12 @@ class _HomePageState extends State<HomePage> {
           child: ResponsiveLayout(
             currentRoute: '/',
             onSettingsChanged: _reloadCategories,
-            appBar: AppBar(
-              titleSpacing: 0, // 调小网站图标跟汉堡菜单之间的间隙
-              leadingWidth: 40.0, // 缩减 leading 宽度
-              leading: Builder(
-                builder: (context) => IconButton(
-                  icon: const Icon(Icons.menu),
-                  padding: EdgeInsets.zero, // 消除默认 padding
-                  constraints: const BoxConstraints(), // 消除额外物理边界约束
-                  onPressed: () {
-                    Scaffold.of(context).openDrawer();
-                  },
-                ),
-              ),
-              title: _isAggregateMode
-                  ? const Text('聚合搜索 - PT Mate')
-                  : InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) => const ServerSettingsPage(),
-                          ),
-                        );
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.only(
-                          left: 4.0,
-                          right: 8.0,
-                          top: 4.0,
-                          bottom: 4.0,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (_currentSite != null) ...[
-                              _buildAppBarLogo(_currentSite!),
-                              const SizedBox(width: 8),
-                            ],
-                            Flexible(
-                              child: Text.rich(
-                                TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: appState.site?.name ?? 'PT Mate',
-                                    ),
-                                    TextSpan(
-                                      text: ' - PT Mate',
-                                      style: const TextStyle(fontSize: 14),
-                                    ),
-                                  ],
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-              actions: const [QbSpeedIndicator()],
-            ),
+            appBar: appBar,
+            desktopAppBar: appBar,
             body: IndexedStack(
               index: _isAggregateMode ? 1 : 0,
               children: [
-                _buildCurrentSiteBody(context, appState, showCoverSetting),
+                _buildCurrentSiteBody(showCoverSetting),
                 if (_aggregateRequest != null)
                   AggregateSearchView(
                     key: _aggregateViewKey,
@@ -3206,7 +2490,12 @@ class _HomePageState extends State<HomePage> {
                   ),
               ],
             ),
-            floatingActionButton: _buildFloatingActions(context),
+            floatingActionButton: _isAggregateMode && !_aggregateSelectionMode
+                ? _buildSearchButton(
+                    context,
+                    enabled: _aggregateSearchAvailable,
+                  )
+                : null,
             floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
           ),
         );
@@ -3232,72 +2521,133 @@ class _HomePageState extends State<HomePage> {
           );
   }
 
-  Widget? _buildFloatingActions(BuildContext context) {
+  PreferredSizeWidget _buildHomeAppBar(BuildContext context) {
+    final desktop = ScreenUtils.isLargeScreen(context);
     if (_isAggregateMode) {
-      return _aggregateSelectionMode
-          ? null
-          : _buildSearchButton(context, enabled: _aggregateSearchAvailable);
+      return buildAccentAppBar(
+        context,
+        automaticallyImplyLeading: !desktop,
+        title: const Text('聚合搜索 - PT Mate'),
+        actions: const [QbSpeedIndicator()],
+      );
     }
-    if (_isSelectionMode) return null;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        AnimatedSlide(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-          offset: _fabVisible ? Offset.zero : const Offset(0, 2),
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            opacity: _fabVisible ? 1.0 : 0.0,
-            child: Builder(
-              builder: (context) {
-                final isDesktop = ScreenUtils.isLargeScreen(context);
-                return isDesktop
-                    ? FloatingActionButton.extended(
-                        heroTag: 'home-site-switch-fab',
-                        onPressed: _fabVisible
-                            ? _showSiteSelectionDialog
-                            : null,
-                        icon: const Icon(Icons.swap_horiz),
-                        label: const Text('切换'),
-                      )
-                    : FloatingActionButton(
-                        heroTag: 'home-site-switch-fab',
-                        onPressed: _fabVisible
-                            ? _showSiteSelectionDialog
-                            : null,
-                        child: const Icon(Icons.swap_horiz),
-                      );
-              },
+
+    final theme = Theme.of(context);
+    const foreground = AppAccentBanner.foreground;
+    final siteName = _currentSite?.name;
+    return buildAccentAppBar(
+      context,
+      automaticallyImplyLeading: !desktop,
+      leadingWidth: desktop ? null : 44,
+      titleSpacing: desktop ? null : 0,
+      titleTextStyle: theme.textTheme.titleLarge?.copyWith(
+        fontWeight: FontWeight.bold,
+      ),
+      bottom: desktop
+          ? null
+          : PreferredSize(
+              preferredSize: Size.fromHeight(
+                10 +
+                    (theme.materialTapTargetSize == MaterialTapTargetSize.padded
+                        ? kMinInteractiveDimension
+                        : 44),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                child: _buildHomeToolbar(context, desktop: false),
+              ),
             ),
-          ),
+      title: desktop
+          ? Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.asset(
+                    'assets/logo/pt_mate_icon_opaque.png',
+                    width: 30,
+                    height: 30,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+                const SizedBox(width: 9),
+                const Flexible(child: Text('PT Mate')),
+              ],
+            )
+          : Tooltip(
+              message: siteName == null ? '切换站点' : '切换站点 · $siteName',
+              child: TextButton(
+                key: const ValueKey('home-feed-switch-site'),
+                onPressed: _isSelectionMode ? null : _showSiteSelectionDialog,
+                style: TextButton.styleFrom(
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                ),
+                child: _buildHomeSiteLabel(
+                  name: siteName ?? '选择站点',
+                  foreground: foreground,
+                  showChevron: true,
+                ),
+              ),
+            ),
+      actions: [
+        QbSpeedIndicator(
+          compact: !desktop && MediaQuery.sizeOf(context).width <= 360,
         ),
-        const SizedBox(height: 12),
-        _buildSearchButton(context),
       ],
     );
   }
 
-  Widget _buildCurrentSiteBody(
-    BuildContext context,
-    AppState appState,
-    bool showCoverSetting,
-  ) {
+  Widget _buildCurrentSiteBody(bool showCoverSetting) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final desktop = ScreenUtils.isLargeScreen(context);
+        return Padding(
+          padding: desktop
+              ? const EdgeInsets.symmetric(horizontal: 20)
+              : EdgeInsets.zero,
+          child: _buildHomeFeed(
+            context,
+            desktop: desktop,
+            showTable:
+                desktop &&
+                constraints.maxWidth >= 860 &&
+                MediaQuery.textScalerOf(context).scale(14) <= 18,
+            showCoverSetting: showCoverSetting,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildHomeFeed(
+    BuildContext context, {
+    required bool desktop,
+    required bool showTable,
+    required bool showCoverSetting,
+  }) {
     return Column(
       children: [
-        // 统一头部（用户信息 + 搜索栏），使用进度控制：向下滚动逐步隐藏，向上滚动逐步显示
-        ClipRect(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            heightFactor: _headerProgress,
-            child: Opacity(
-              opacity: _headerProgress,
-              child: _buildHeaderPanel(context, appState),
+        if (desktop)
+          Padding(
+            padding: const EdgeInsets.only(
+              top: AppDrawer.fixedSidebarFirstItemTop,
+            ),
+            child: _buildHomeToolbar(context, desktop: true),
+          ),
+        if (_currentSite != null)
+          ClipRect(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              heightFactor: _headerProgress,
+              child: IgnorePointer(
+                ignoring: _headerProgress == 0,
+                child: Opacity(
+                  opacity: _headerProgress,
+                  child: _buildHomeFilters(context, desktop: desktop),
+                ),
+              ),
             ),
           ),
-        ),
         if (_loading) const LinearProgressIndicator(),
         if (_error != null)
           Padding(
@@ -3417,7 +2767,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                       );
                     }
-                    return RefreshIndicator(
+                    final results = RefreshIndicator(
                       onRefresh: () => _search(reset: true),
                       child: Listener(
                         onPointerMove: _onPointerMove,
@@ -3428,7 +2778,7 @@ class _HomePageState extends State<HomePage> {
                           physics: const AlwaysScrollableScrollPhysics(),
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: const EdgeInsets.fromLTRB(0, 0, 0, 16),
+                          padding: const EdgeInsets.only(bottom: 16),
                           itemCount: filteredItems.length + (_hasMore ? 1 : 0),
                           itemBuilder: (context, index) {
                             if (index == filteredItems.length) {
@@ -3456,6 +2806,9 @@ class _HomePageState extends State<HomePage> {
                                 isSelectionMode: _isSelectionMode,
                                 currentSite: _currentSite,
                                 showCoverSetting: showCoverSetting,
+                                presentation: showTable
+                                    ? TorrentListPresentation.homeTable
+                                    : TorrentListPresentation.homeCard,
                                 batchOperationType: _batchProgress?.actionType,
                                 batchItemState: _batchItemStateFor(item.id),
                                 batchErrorMessage: _batchItemErrorFor(item.id),
@@ -3483,6 +2836,18 @@ class _HomePageState extends State<HomePage> {
                             );
                           },
                         ),
+                      ),
+                    );
+                    if (!showTable) return results;
+                    return ClipRRect(
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(14),
+                      ),
+                      child: Column(
+                        children: [
+                          const HomeTorrentTableHeader(),
+                          Expanded(child: results),
+                        ],
                       ),
                     );
                   },

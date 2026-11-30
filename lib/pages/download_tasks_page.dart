@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
+
 import 'dart:async';
+
 import '../services/storage/storage_service.dart';
 import '../services/downloader/downloader_config.dart';
 import '../services/downloader/downloader_service.dart';
 import '../services/downloader/downloader_models.dart';
 import '../utils/format.dart';
 
+import '../widgets/app_accent.dart';
 import '../widgets/responsive_layout.dart';
 import '../widgets/qb_speed_indicator.dart';
 import 'downloader_settings_page.dart';
+
 import 'package:pt_mate/utils/notification_helper.dart';
+
 import '../utils/screen_utils.dart';
 
 enum SortField {
@@ -204,7 +209,8 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
   Widget build(BuildContext context) {
     return ResponsiveLayout(
       currentRoute: '/download_tasks',
-      appBar: AppBar(
+      appBar: buildAccentAppBar(
+        context,
         title: const Text('下载管理'),
         actions: const [QbSpeedIndicator()],
       ),
@@ -226,9 +232,9 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                               Text(
                                 '未配置下载器',
                                 style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onPrimaryContainer,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onPrimaryContainer,
                                   fontSize: 14,
                                 ),
                               ),
@@ -247,9 +253,9 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                                 },
                                 style: TextButton.styleFrom(
                                   side: BorderSide(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.outline,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .outline,
                                     width: 1.0,
                                   ),
                                 ),
@@ -260,9 +266,9 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                         : Text(
                             _errorMessage!,
                             style: TextStyle(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onErrorContainer,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onErrorContainer,
                               fontSize: 14,
                             ),
                             textAlign: TextAlign.center,
@@ -410,9 +416,9 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                         borderSide: BorderSide.none,
                       ),
                       filled: true,
-                      fillColor: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
+                      fillColor: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                       ),
@@ -762,9 +768,8 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
         side: BorderSide(
-          color: Theme.of(
-            context,
-          ).colorScheme.outlineVariant.withValues(alpha: 0.5),
+          color: Theme.of(context).colorScheme.outlineVariant
+              .withValues(alpha: 0.5),
         ),
       ),
       child: Padding(
@@ -782,9 +787,8 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                     children: [
                       Text(
                         task.name,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -802,18 +806,18 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primaryContainer,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primaryContainer,
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: Text(
                                     task.category,
                                     style: TextStyle(
                                       fontSize: 10,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onPrimaryContainer,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onPrimaryContainer,
                                     ),
                                   ),
                                 ),
@@ -829,18 +833,18 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.secondaryContainer,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .secondaryContainer,
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(
                                       tag,
                                       style: TextStyle(
                                         fontSize: 10,
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSecondaryContainer,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSecondaryContainer,
                                       ),
                                     ),
                                   ),
@@ -915,9 +919,9 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                                   FormatUtil.formatSpeed(task.dlspeed),
                                   style: TextStyle(
                                     fontSize: 11,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primary,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary,
                                   ),
                                 ),
                                 const SizedBox(width: 8),
@@ -934,9 +938,9 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                                   FormatUtil.formatSpeed(task.upspeed),
                                   style: TextStyle(
                                     fontSize: 11,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.tertiary,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .tertiary,
                                   ),
                                 ),
                                 const SizedBox(width: 8),
@@ -948,18 +952,18 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                                 Icon(
                                   Icons.timer,
                                   size: 12,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.secondary,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .secondary,
                                 ),
                                 const SizedBox(width: 2),
                                 Text(
                                   FormatUtil.formatEta(task.eta),
                                   style: TextStyle(
                                     fontSize: 11,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.secondary,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .secondary,
                                   ),
                                 ),
                               ],
@@ -1013,9 +1017,9 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                     child: LinearProgressIndicator(
                       value: task.progress,
                       minHeight: 4,
-                      backgroundColor: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
+                      backgroundColor: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest,
                       valueColor: AlwaysStoppedAnimation<Color>(
                         isDownloading
                             ? Theme.of(context).colorScheme.primary

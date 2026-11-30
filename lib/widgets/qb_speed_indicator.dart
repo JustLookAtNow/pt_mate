@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:pt_mate/pages/download_tasks_page.dart';
 
@@ -12,7 +13,9 @@ import '../utils/screen_utils.dart';
 
 // 右上角全局：默认下载器传输信息，每5秒刷新
 class QbSpeedIndicator extends StatefulWidget {
-  const QbSpeedIndicator({super.key});
+  const QbSpeedIndicator({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
   State<QbSpeedIndicator> createState() => _QbSpeedIndicatorState();
@@ -179,11 +182,12 @@ class _QbSpeedIndicatorState extends State<QbSpeedIndicator> {
     }
     final info = _info!;
     final serverState = _serverState!;
+    final compact = widget.compact;
     return InkWell(
       onTap: _openDownloader,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 8, vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,8 +195,10 @@ class _QbSpeedIndicatorState extends State<QbSpeedIndicator> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.cloud_download, size: 16, color: foregroundColor),
-                const SizedBox(width: 4),
+                if (!compact) ...[
+                  Icon(Icons.cloud_download, size: 16, color: foregroundColor),
+                  const SizedBox(width: 4),
+                ],
                 Text(
                   '↑${Formatters.speedFromBytesPerSec(info.upSpeed)}${ScreenUtils.isLargeScreen(context) ? " (${Formatters.dataFromBytes(info.upTotal)})" : ""} ↓${Formatters.speedFromBytesPerSec(info.dlSpeed)}${ScreenUtils.isLargeScreen(context) ? " (${Formatters.dataFromBytes(info.dlTotal)})" : ""}',
                   style: theme.textTheme.bodySmall?.copyWith(

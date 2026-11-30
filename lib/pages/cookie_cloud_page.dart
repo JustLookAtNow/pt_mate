@@ -5,6 +5,7 @@ import '../app.dart';
 import '../services/network/cookie_cloud_service.dart';
 import '../services/storage/storage_service.dart';
 import '../utils/notification_helper.dart';
+import '../widgets/app_accent.dart';
 
 class CookieCloudPage extends StatefulWidget {
   const CookieCloudPage({super.key, this.loadConfig, this.saveConfig});
@@ -225,7 +226,7 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Cookie Cloud 同步')),
+      appBar: buildAccentAppBar(context, title: const Text('Cookie Cloud 同步')),
       body: Form(
         key: _formKey,
         child: ListView(

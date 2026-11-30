@@ -228,6 +228,8 @@ class TorrentItem {
       downloadStatus: downloadStatus ?? this.downloadStatus,
       collection: collection ?? this.collection,
       createdDate: createdDate ?? this.createdDate,
+      doubanRating: doubanRating,
+      imdbRating: imdbRating,
       isTop: isTop ?? this.isTop,
       tags: tags ?? this.tags,
       comments: comments ?? this.comments,

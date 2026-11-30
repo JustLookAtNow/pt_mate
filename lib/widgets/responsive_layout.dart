@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+
 import 'app_drawer.dart';
 import '../utils/screen_utils.dart';
 
 class ResponsiveLayout extends StatelessWidget {
   final Widget body;
   final PreferredSizeWidget? appBar;
+  final PreferredSizeWidget? desktopAppBar;
   final String? currentRoute;
   final VoidCallback? onSettingsChanged;
   final Widget? floatingActionButton;
@@ -14,6 +16,7 @@ class ResponsiveLayout extends StatelessWidget {
     super.key,
     required this.body,
     this.appBar,
+    this.desktopAppBar,
     this.currentRoute,
     this.onSettingsChanged,
     this.floatingActionButton,
@@ -30,7 +33,7 @@ class ResponsiveLayout extends StatelessWidget {
         if (isLargeScreen) {
           // 大屏设备：使用固定侧边栏布局
           return Scaffold(
-            appBar: appBar != null ? _buildAppBarForLargeScreen(context) : null,
+            appBar: desktopAppBar ?? _buildAppBarForLargeScreen(),
             floatingActionButton: floatingActionButton,
             floatingActionButtonLocation: floatingActionButtonLocation,
             body: SafeArea(
@@ -71,19 +74,26 @@ class ResponsiveLayout extends StatelessWidget {
     );
   }
 
-  PreferredSizeWidget _buildAppBarForLargeScreen(BuildContext context) {
-    if (appBar is AppBar) {
-      final originalAppBar = appBar as AppBar;
-      return AppBar(
-        title: originalAppBar.title,
-        actions: originalAppBar.actions,
-        backgroundColor: originalAppBar.backgroundColor,
-        iconTheme: originalAppBar.iconTheme,
-        titleTextStyle: originalAppBar.titleTextStyle,
-        // 大屏设备不需要菜单按钮，因为侧边栏是固定显示的
-        automaticallyImplyLeading: false,
-      );
-    }
-    return appBar!;
+  PreferredSizeWidget? _buildAppBarForLargeScreen() {
+    final bar = appBar;
+    if (bar is! AppBar) return bar;
+    return AppBar(
+      title: bar.title,
+      actions: bar.actions,
+      flexibleSpace: bar.flexibleSpace,
+      bottom: bar.bottom,
+      backgroundColor: bar.backgroundColor,
+      foregroundColor: bar.foregroundColor,
+      surfaceTintColor: bar.surfaceTintColor,
+      scrolledUnderElevation: bar.scrolledUnderElevation,
+      iconTheme: bar.iconTheme,
+      actionsIconTheme: bar.actionsIconTheme,
+      titleTextStyle: bar.titleTextStyle,
+      systemOverlayStyle: bar.systemOverlayStyle,
+      toolbarHeight: bar.toolbarHeight,
+      titleSpacing: bar.titleSpacing,
+      // 大屏设备不需要菜单按钮，因为侧边栏是固定显示的。
+      automaticallyImplyLeading: false,
+    );
   }
 }

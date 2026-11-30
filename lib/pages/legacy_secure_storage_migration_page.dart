@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/backup_service.dart';
 import '../services/storage/android_secure_storage_profile_resolver.dart';
 import '../services/storage/storage_service.dart';
+import '../widgets/app_accent.dart';
 
 class LegacySecureStorageMigrationPage extends StatefulWidget {
   const LegacySecureStorageMigrationPage({
@@ -213,7 +214,7 @@ class _LegacySecureStorageMigrationPageState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('迁移旧版安全数据')),
+      appBar: buildAccentAppBar(context, title: const Text('迁移旧版安全数据')),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

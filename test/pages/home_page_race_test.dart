@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:pt_mate/app.dart';
@@ -10,6 +11,8 @@ import 'package:pt_mate/providers/aggregate_search_provider.dart';
 import 'package:pt_mate/services/aggregate_search_service.dart';
 import 'package:pt_mate/services/settings/display_settings_manager.dart';
 import 'package:pt_mate/services/storage/storage_service.dart';
+import 'package:pt_mate/widgets/tag_filter_bar.dart';
+import 'package:pt_mate/widgets/torrent_list_item.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -30,6 +33,227 @@ void main() {
 
   tearDown(() {
     StorageService.instance.resetForTest();
+  });
+
+  testWidgets('320 宽首页分类为单行，彩色标签可换行并使用数字评分', (tester) async {
+    const category = '超长电影分类与流媒体原盘中文字幕国际版本及每周精选合集';
+    final appState = _FakeAppState(
+      _site('site-a', '站点 A', firstCategory: category),
+    );
+    final search = _FakeHomeSearchExecutor();
+    await _pumpHome(tester, appState, search, width: 320);
+    final item = TorrentItem(
+      id: 'many-tags',
+      name: '双评分资源',
+      smallDescr: '一条用于检查多行标签的资源',
+      discount: DiscountType.free,
+      discountEndTime: null,
+      downloadUrl: null,
+      seeders: 1026,
+      leechers: 265,
+      sizeBytes: 1024,
+      createdDate: DateTime.now(),
+      imageList: const [],
+      cover: '',
+      doubanRating: '豆瓣评分 8.3',
+      imdbRating: '7.9/10',
+      isTop: true,
+      tags: const [
+        TagType.official,
+        TagType.chinese,
+        TagType.chineseTraditional,
+        TagType.mandarin,
+        TagType.fourK,
+        TagType.h265,
+        TagType.webDl,
+        TagType.dovi,
+        TagType.blueRay,
+      ],
+    );
+    search.invocations.single.complete(items: [item]);
+    await tester.pumpAndSettle();
+
+    final card = find.byType(TorrentListItem);
+    Finder inCard(String label) =>
+        find.descendant(of: card, matching: find.text(label));
+    final categoryText = find.text(category);
+    expect(tester.widget<Text>(categoryText).maxLines, 1);
+    expect(tester.widget<Text>(categoryText).overflow, TextOverflow.ellipsis);
+    expect(find.text('PT Mate'), findsNothing);
+    expect(find.byIcon(Icons.menu), findsOneWidget);
+    expect(
+      tester.widget<TagFilterBar>(find.byType(TagFilterBar)).compact,
+      isTrue,
+    );
+    expect(
+      find.ancestor(of: categoryText, matching: find.byTooltip(category)),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(OutlinedButton, '收藏'), findsOneWidget);
+    expect(
+      tester.getTopLeft(inCard('Blu-ray')).dy,
+      greaterThan(tester.getTopLeft(inCard('官方')).dy),
+    );
+    expect(
+      tester.getBottomLeft(inCard('Blu-ray')).dy,
+      lessThan(tester.getTopLeft(inCard('双评分资源')).dy),
+    );
+    final webDlChip = tester.widget<Container>(
+      find
+          .ancestor(of: inCard('WEB-DL'), matching: find.byType(Container))
+          .first,
+    );
+    expect((webDlChip.decoration! as BoxDecoration).color, TagType.webDl.color);
+
+    void expectNumericRatings() {
+      expect(tester.widget<Text>(inCard('7.9')).semanticsLabel, 'IMDb 7.9');
+      expect(tester.widget<Text>(inCard('8.3')).semanticsLabel, '豆瓣 8.3');
+      expect(find.text('IMDB 7.9/10'), findsNothing);
+      expect(find.text('豆 豆瓣评分 8.3'), findsNothing);
+    }
+
+    expectNumericRatings();
+    final cover = tester.getSize(find.byType(TorrentCover));
+    expect(cover.aspectRatio, closeTo(160 / 241, 0.0001));
+    final settings = tester.element(card).read<DisplaySettingsManager>();
+    await settings.setShowCoverImages(false);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TorrentCover), findsNothing);
+    expectNumericRatings();
+    expect(inCard('1026'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('home-feed-category')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('home-search-dialog')), findsOneWidget);
+    expect(find.byTooltip(category), findsWidgets);
+  });
+
+  testWidgets('桌面首页对齐数据列并保留排序与标签包含和排除', (tester) async {
+    final appState = _FakeAppState(_site('site-a', '站点 A'));
+    final search = _FakeHomeSearchExecutor();
+    await _pumpHome(tester, appState, search, width: 1440);
+    search.invocations.single.complete(
+      items: [
+        _item('small', '较小资源', imdb: '7.9', douban: '8.3').copyWith(
+          tags: const [TagType.chinese],
+          comments: 6,
+          collection: true,
+          downloadStatus: DownloadStatus.completed,
+        ),
+        _item('large', '较大资源', imdb: '7.2').copyWith(sizeBytes: 16 * 1024),
+      ],
+    );
+    await tester.pumpAndSettle();
+
+    final toolbar = find.byKey(const ValueKey('home-feed-toolbar'));
+    final homeMenu = find.widgetWithText(ListTile, '主页');
+    final toolbarTop = tester.getTopLeft(toolbar).dy;
+    expect(toolbarTop, tester.getTopLeft(homeMenu).dy);
+    expect(
+      toolbarTop,
+      greaterThan(tester.getBottomLeft(find.byType(AppBar)).dy),
+    );
+
+    expect(find.byType(HomeTorrentTableHeader), findsOneWidget);
+    expect(find.byIcon(Icons.chat_bubble_outline), findsNWidgets(2));
+    expect(find.byTooltip('已完成'), findsOneWidget);
+    expect(find.byTooltip('下载'), findsNWidgets(2));
+    final x = tester.getTopLeft(find.text('上传 / 下载')).dx;
+    expect(tester.getTopLeft(find.byIcon(Icons.arrow_upward).first).dx, x);
+    final covers = find.byType(TorrentCover);
+    expect(covers, findsNWidgets(2));
+    for (var i = 0; i < 2; i++) {
+      final cover = tester.getSize(covers.at(i));
+      expect(cover.aspectRatio, closeTo(160 / 241, 0.0001));
+    }
+    final douban = find.text('豆 8.3');
+    final imdbOnly = find.text('IMDB 7.2');
+    expect(find.descendant(of: covers, matching: douban), findsNothing);
+    expect(tester.getTopLeft(douban).dx, greaterThan(x));
+    expect(tester.getTopRight(douban).dx, tester.getTopRight(imdbOnly).dx);
+    expect(
+      tester.getBottomLeft(douban).dy,
+      lessThan(tester.getTopLeft(find.text('较小资源')).dy),
+    );
+
+    Future<void> sortBySize() async {
+      await tester.tap(find.byKey(const ValueKey('home-feed-sort')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('按大小排序'));
+      await tester.pumpAndSettle();
+    }
+
+    double position(String title) => tester.getTopLeft(find.text(title)).dy;
+    await sortBySize();
+    expect(position('较大资源'), lessThan(position('较小资源')));
+    await sortBySize();
+    expect(position('较小资源'), lessThan(position('较大资源')));
+
+    final filter = find.descendant(
+      of: find.byType(TagFilterBar),
+      matching: find.text('中字'),
+    );
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(find.text('较小资源'), findsOneWidget);
+    expect(find.text('较大资源'), findsNothing);
+    await tester.longPress(filter);
+    await tester.pumpAndSettle();
+    expect(find.text('较小资源'), findsNothing);
+    expect(find.text('较大资源'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('手机滚动后仍可搜索和打开切站弹窗', (tester) async {
+    final initialSite = _site('site-a', '初始站点');
+    final otherSite = _site('site-b', '候选站点');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      StorageKeys.siteConfigs,
+      jsonEncode([initialSite.toJson(), otherSite.toJson()]),
+    );
+    final storage = StorageService.instance;
+    storage.overridePlatformForTest(TargetPlatform.iOS);
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.runAsync(() async {
+      await storage.initializeSecureStorage();
+      expect(await storage.loadSiteConfigs(), hasLength(2));
+    });
+    final appState = _FakeAppState(initialSite, switchTargets: [otherSite]);
+    final search = _FakeHomeSearchExecutor();
+    await _pumpHome(tester, appState, search);
+    search.invocations.single.complete(
+      items: List.generate(30, (index) => _item('$index', '初始资源 $index')),
+    );
+    await tester.pumpAndSettle();
+
+    final controller = tester
+        .widget<ListView>(
+          find.byWidgetPredicate(
+            (widget) => widget is ListView && widget.controller != null,
+          ),
+        )
+        .controller!;
+    controller.jumpTo(350);
+    await tester.pumpAndSettle();
+    expect(_homeSearchButton().hitTestable(), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('home-feed-switch-site')));
+      await storage.loadSiteConfigs();
+    });
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('候选站点'));
+      await Future<void>.delayed(Duration.zero);
+    });
+    await _pumpUntil(tester, () => search.invocations.length == 2);
+    expect(search.invocations.last.siteConfig.id, otherSite.id);
+    search.invocations.last.complete(items: [_item('other', '候选站点资源')]);
+    await _finishNotifications(tester);
+    expect(find.text('候选站点资源'), findsOneWidget);
   });
 
   testWidgets('站点切换后忽略旧站点延迟返回的内容', (tester) async {
@@ -67,7 +291,7 @@ void main() {
     expect(search.invocations, hasLength(1));
     expect(search.invocations.first.additionalParams, {'category': 'first'});
 
-    await tester.tap(find.byKey(const ValueKey('home-search-fab')));
+    await tester.tap(_homeSearchButton());
     await _pumpUntil(
       tester,
       () => find
@@ -161,7 +385,7 @@ void main() {
     expect(find.text('原站点内容'), findsOneWidget);
     expect(search.invocations, hasLength(1));
     expect(aggregate.invocations, isEmpty);
-    await tester.tap(find.byKey(const ValueKey('home-search-fab')));
+    await tester.tap(_homeSearchButton());
     await tester.pumpAndSettle();
     expect(find.text('选择分类'), findsOneWidget);
     expect(
@@ -211,16 +435,9 @@ void main() {
     expect(find.text('聚合结果'), findsOneWidget);
     expect(find.text('原内容 0'), findsNothing);
     expect(appState.site.id, site.id);
-    expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is FloatingActionButton &&
-            widget.heroTag == 'home-site-switch-fab',
-      ),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('home-feed-switch-site')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('home-search-fab')));
+    await tester.tap(_homeSearchButton());
     await tester.pumpAndSettle();
     expect(find.text('选择分类'), findsOneWidget);
     expect(
@@ -277,12 +494,12 @@ void main() {
     await _finishNotifications(tester);
     await tester.longPress(find.byKey(const ValueKey('site-b:1')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('home-search-fab')), findsNothing);
+    expect(_homeSearchButton(), findsNothing);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('聚合搜索 - PT Mate'), findsOneWidget);
-    expect(find.byKey(const ValueKey('home-search-fab')), findsOneWidget);
+    expect(_homeSearchButton(), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('原站点内容'), findsOneWidget);
@@ -327,7 +544,7 @@ void main() {
     );
     search.invocations.single.complete(items: [_item('home', '原站点内容')]);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('home-search-fab')));
+    await tester.tap(_homeSearchButton());
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('search-keyword-field')),
@@ -337,7 +554,7 @@ void main() {
     await _pumpUntil(tester, () => search.invocations.length == 2);
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.tap(find.byKey(const ValueKey('home-search-fab')));
+    await tester.tap(_homeSearchButton());
     await _pumpUntil(
       tester,
       () => find
@@ -378,7 +595,7 @@ void main() {
       aggregateSearchService: aggregate,
       expectInitialSearch: false,
     );
-    expect(find.byKey(const ValueKey('home-search-fab')), findsOneWidget);
+    expect(_homeSearchButton(), findsOneWidget);
     await _submitAggregate(tester);
     aggregate.invocations.single.complete([
       _aggregateItem('site-b', '1', '其他站点结果'),
@@ -395,8 +612,14 @@ Future<void> _finishNotifications(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Finder _homeSearchButton() => find.byWidgetPredicate(
+  (widget) =>
+      widget.key == const ValueKey('home-feed-search') ||
+      widget.key == const ValueKey('home-search-fab'),
+);
+
 Future<void> _openAggregateDialog(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('home-search-fab')));
+  await tester.tap(_homeSearchButton());
   await tester.pumpAndSettle();
   await tester.tap(find.text('全站搜索'));
   await tester.pumpAndSettle();
@@ -422,8 +645,9 @@ Future<void> _pumpHome(
   _FakeHomeSearchExecutor search, {
   AggregateSearchService? aggregateSearchService,
   bool expectInitialSearch = true,
+  double width = 393,
 }) async {
-  tester.view.physicalSize = const Size(393, 852);
+  tester.view.physicalSize = Size(width, 852);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -460,18 +684,18 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() condition) async {
   expect(condition(), isTrue);
 }
 
-SiteConfig _site(String id, String name) {
+SiteConfig _site(String id, String name, {String firstCategory = '第一分类'}) {
   return SiteConfig(
     id: id,
     name: name,
     baseUrl: 'https://$id.example',
-    searchCategories: const [
+    searchCategories: [
       SearchCategoryConfig(
         id: 'first',
-        displayName: '第一分类',
+        displayName: firstCategory,
         parameters: 'category: first',
       ),
-      SearchCategoryConfig(
+      const SearchCategoryConfig(
         id: 'second',
         displayName: '第二分类',
         parameters: 'category: second',
@@ -480,7 +704,7 @@ SiteConfig _site(String id, String name) {
   );
 }
 
-TorrentItem _item(String id, String name) {
+TorrentItem _item(String id, String name, {String? imdb, String? douban}) {
   return TorrentItem(
     id: id,
     name: name,
@@ -493,14 +717,17 @@ TorrentItem _item(String id, String name) {
     createdDate: DateTime(2026),
     imageList: const [],
     cover: '',
+    imdbRating: imdb,
+    doubanRating: douban,
   );
 }
 
 class _FakeAppState extends AppState {
-  _FakeAppState(this._testSite);
+  _FakeAppState(this._testSite, {this.switchTargets = const []});
 
   SiteConfig _testSite;
   final int _testConfigVersion = 1;
+  final List<SiteConfig> switchTargets;
 
   @override
   SiteConfig get site => _testSite;
@@ -510,6 +737,11 @@ class _FakeAppState extends AppState {
 
   @override
   int get configVersion => _testConfigVersion;
+
+  @override
+  Future<void> setActiveSite(String siteId) async {
+    selectSite(switchTargets.singleWhere((site) => site.id == siteId));
+  }
 
   void selectSite(SiteConfig site) {
     _testSite = site;
