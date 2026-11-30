@@ -149,8 +149,8 @@ def build_source_data(
             break
 
     repo_url = config["repo_url"]
-    branch = os.environ.get("GITHUB_REF_NAME", "master")
-    raw_base_url = f"https://raw.githubusercontent.com/{repo_url}/refs/heads/{branch}"
+    # The live feed and its artwork are served from master, not the release tag.
+    raw_base_url = f"https://raw.githubusercontent.com/{repo_url}/refs/heads/master"
 
     apps = []
     if latest_release and latest_download_url:

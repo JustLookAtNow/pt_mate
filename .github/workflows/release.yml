@@ -917,7 +917,6 @@ jobs:
       - name: Update AltSource metadata
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REF_NAME: master
         run: python altsource/update_source.py
 
       - name: Commit and push changes
