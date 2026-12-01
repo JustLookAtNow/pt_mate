@@ -40,10 +40,10 @@ The following list is based on `assets/sites/*.json` (40 total):
 ## Screenshots
 
 <p align="center">
-  <img src="screenshots/desktop.png" width="800" alt="Torrent browsing in the desktop layout">
+  <img src="screenshots/2.png" width="800" alt="Torrent browsing in the desktop layout">
 </p>
 <p align="center">
-  <img src="screenshots/mobile.png" width="300" alt="Torrent browsing in the mobile layout">
+  <img src="screenshots/3.png" width="300" alt="Torrent browsing in the mobile layout">
 </p>
 
 ## Cookie Cloud Sync & Critical Security Warning
