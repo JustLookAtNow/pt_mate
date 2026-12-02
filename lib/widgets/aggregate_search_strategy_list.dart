@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/app_models.dart';
 
@@ -101,9 +101,8 @@ class _AggregateSearchStrategyListState
     if (widget.configs.isEmpty) {
       return Text(
         '暂无可用策略',
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
       );
     }
 
@@ -154,9 +153,10 @@ class _AggregateSearchStrategyListState
                   ),
                   leading: Radio<String>(value: config.id),
                   selected: isSelected,
-                  selectedTileColor: Theme.of(
-                    context,
-                  ).colorScheme.primaryContainer.withValues(alpha: 0.3),
+                  selectedTileColor: Theme.of(context)
+                      .colorScheme
+                      .primaryContainer
+                      .withValues(alpha: 0.3),
                   onTap: () => _selectStrategy(config.id),
                 );
               },

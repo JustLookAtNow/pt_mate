@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -77,6 +77,9 @@ void main() {
     Finder inCard(String label) =>
         find.descendant(of: card, matching: find.text(label));
     final categoryText = find.text(category);
+    final categoryTooltip = find.byWidgetPredicate(
+      (widget) => widget is Tooltip && widget.message == category,
+    );
     expect(tester.widget<Text>(categoryText).maxLines, 1);
     expect(tester.widget<Text>(categoryText).overflow, TextOverflow.ellipsis);
     expect(find.text('PT Mate'), findsNothing);
@@ -86,7 +89,7 @@ void main() {
       isTrue,
     );
     expect(
-      find.ancestor(of: categoryText, matching: find.byTooltip(category)),
+      find.ancestor(of: categoryText, matching: categoryTooltip),
       findsOneWidget,
     );
     expect(find.widgetWithText(OutlinedButton, '收藏'), findsOneWidget);
@@ -127,7 +130,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('home-feed-category')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-search-dialog')), findsOneWidget);
-    expect(find.byTooltip(category), findsWidgets);
+    expect(categoryTooltip, findsWidgets);
   });
 
   testWidgets('桌面首页对齐数据列并保留排序与标签包含和排除', (tester) async {

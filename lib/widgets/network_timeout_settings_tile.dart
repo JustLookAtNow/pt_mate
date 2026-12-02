@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/network/network_timeout_settings.dart';
 import '../utils/notification_helper.dart';

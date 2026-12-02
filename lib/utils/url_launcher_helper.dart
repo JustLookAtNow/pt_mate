@@ -1,18 +1,26 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:pt_mate/utils/notification_helper.dart';
 
 class UrlLauncherHelper {
   /// 统一的浏览器唤起方法，支持跨平台，且在 Linux 桌面平台下具备 xdg-open 的强力命令行兜底。
-  static Future<void> launchBrowser(BuildContext context, String urlString) async {
+  static Future<void> launchBrowser(
+    BuildContext context,
+    String urlString,
+  ) async {
     try {
       final uri = Uri.parse(urlString);
 
       // 在 Linux 和 Windows 桌面平台上，url_launcher 底层可能由于平台原因失效，执行特定命令行进行强力兜底
-      if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.windows)) {
-        final platformName = defaultTargetPlatform == TargetPlatform.linux ? 'Linux' : 'Windows';
+      if (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.linux ||
+              defaultTargetPlatform == TargetPlatform.windows)) {
+        final platformName = defaultTargetPlatform == TargetPlatform.linux
+            ? 'Linux'
+            : 'Windows';
         debugPrint('$platformName平台：尝试启动URL: $urlString');
 
         try {

@@ -1,5 +1,7 @@
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
+
 import '../models/app_models.dart';
 import '../services/image_http_client.dart';
 import '../services/theme/app_tokens.dart';

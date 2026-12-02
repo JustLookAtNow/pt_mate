@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 松手达到阈值后执行操作，始终保留列表项并回到原位。
 class TorrentSwipeActions extends StatefulWidget {

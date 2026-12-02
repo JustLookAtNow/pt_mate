@@ -309,8 +309,6 @@ class LocalDownloadService with TorrentFileDownloaderMixin {
       dialogTitle: '保存种子文件',
       fileName: fileName,
       initialDirectory: initialDirectory,
-      type: FileType.custom,
-      allowedExtensions: ['zip', 'torrent'],
       bytes: Uint8List.fromList(data),
     );
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pt_mate/services/app_update_flow_controller.dart';
 import 'package:pt_mate/services/app_update_notification_service.dart';
@@ -48,8 +48,11 @@ AppUpdateFlowController _buildController() {
   return AppUpdateFlowController(
     notificationService: _FakeNotificationService(),
     clearDownloadedApks: () async => 0,
-    startAndroidUpdate:
-        ({required updateResult, required onProgress, cancelToken}) async {},
+    startAndroidUpdate: ({
+      required updateResult,
+      required onProgress,
+      cancelToken,
+    }) async {},
   );
 }
 

@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -769,11 +768,7 @@ class MTeamAppState extends State<MTeamApp> with WidgetsBindingObserver {
             darkTheme: themeManager.darkTheme,
             themeMode: themeManager.flutterThemeMode,
             // 添加本地化配置
-            localizationsDelegates: const [
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
             supportedLocales: const [
               Locale('zh', 'CN'), // 中文简体
               Locale('en', 'US'), // 英文
@@ -788,7 +783,9 @@ class MTeamAppState extends State<MTeamApp> with WidgetsBindingObserver {
                     maxScaleFactor: 1.25,
                   ),
                 ),
-                child: child!,
+                // Some dependencies still read the SDK Material theme and delegates.
+                // ignore: deprecated_member_use
+                child: MaterialUiCompatibilityBridge(child: child!),
               );
               final storage = StorageService.instance;
               final storageUnavailable =

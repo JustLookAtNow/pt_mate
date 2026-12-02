@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pt_mate/pages/legacy_secure_storage_migration_page.dart';
 import 'package:pt_mate/services/backup_service.dart';

@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // 图片查看器（叠加层模式）
 class FullScreenImageViewer extends StatefulWidget {
@@ -80,8 +80,7 @@ class _FullScreenImageViewerState extends State<FullScreenImageViewer> {
         backgroundColor: Colors.transparent,
         body: Center(
           child: GestureDetector(
-            onDoubleTapDown: (details) =>
-                _onDoubleTapAt(details.localPosition),
+            onDoubleTapDown: (details) => _onDoubleTapAt(details.localPosition),
             child: InteractiveViewer(
               transformationController: _transformationController,
               minScale: 0.5,

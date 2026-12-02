@@ -241,8 +241,6 @@ class BackupService {
           dialogTitle: '导出备份文件',
           fileName: prepared.fileName,
           initialDirectory: initialDirectory,
-          type: FileType.custom,
-          allowedExtensions: ['json'],
           bytes: Uint8List.fromList(utf8.encode(prepared.content)),
         );
 
@@ -258,8 +256,6 @@ class BackupService {
         result = await FilePicker.saveFile(
           dialogTitle: '导出备份文件',
           fileName: prepared.fileName,
-          type: FileType.custom,
-          allowedExtensions: ['json'],
           bytes: utf8.encode(prepared.content),
         );
       }
@@ -293,8 +289,6 @@ class BackupService {
       final path = await FilePicker.saveFile(
         dialogTitle: '迁移前导出安全备份',
         fileName: fileName,
-        type: FileType.custom,
-        allowedExtensions: ['json'],
         bytes: utf8.encode(content),
       );
       if (path == null) return null;
@@ -636,8 +630,6 @@ class BackupService {
             dialogTitle: '导出备份文件',
             fileName: prepared.fileName,
             initialDirectory: initialDirectory,
-            type: FileType.custom,
-            allowedExtensions: ['json'],
             bytes: Uint8List.fromList(utf8.encode(prepared.content)),
           );
 
@@ -655,8 +647,6 @@ class BackupService {
         final result = await FilePicker.saveFile(
           dialogTitle: '导出备份文件',
           fileName: prepared.fileName,
-          type: FileType.custom,
-          allowedExtensions: ['json'],
           bytes: utf8.encode(prepared.content),
         );
         return result == null ? null : filePickerLocation(result);
