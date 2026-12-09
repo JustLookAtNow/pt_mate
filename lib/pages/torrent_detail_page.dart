@@ -19,6 +19,7 @@ import '../services/downloader/downloader_config.dart';
 import '../services/downloader/downloader_service.dart';
 import '../services/downloader/downloader_models.dart';
 import '../services/local_download_service.dart';
+import '../services/downloader/single_download_flow.dart';
 import '../widgets/app_accent.dart';
 import '../widgets/torrent_download_dialog.dart';
 import '../widgets/cached_network_image.dart';
@@ -669,27 +670,29 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
 
   Future<void> _onDownload() async {
     try {
-      // 1. 获取下载 URL
-      final url = await ApiService.instance.genDlToken(
-        id: widget.torrentItem.id,
-        url: widget.torrentItem.downloadUrl,
-        siteConfig: widget.siteConfig, // 传入站点配置
-      );
-
-      // 2. 弹出对话框让用户选择下载器设置
-      if (!mounted) return;
-      final result = await showDialog<Map<String, dynamic>>(
-        context: context,
-        builder: (_) => TorrentDownloadDialog(
-          torrentName: widget.torrentItem.name,
-          downloadUrl: url,
-          includesPigGo: widget.siteConfig?.siteType == SiteType.piggo,
-          isGazelleSite:
-              widget.siteConfig?.siteType.supportsGazelleDownloadToken ?? false,
+      final siteType = widget.siteConfig?.siteType;
+      final confirmed = await confirmSingleDownload(
+        deferUrl: siteType == SiteType.piggo,
+        resolveUrl: () => ApiService.instance.genDlToken(
+          id: widget.torrentItem.id,
+          url: widget.torrentItem.downloadUrl,
+          siteConfig: widget.siteConfig,
         ),
+        confirm: (previewUrl) async {
+          if (!mounted) return null;
+          return showDialog<Map<String, dynamic>>(
+            context: context,
+            builder: (_) => TorrentDownloadDialog(
+              torrentName: widget.torrentItem.name,
+              downloadUrl: previewUrl,
+              includesPigGo: siteType == SiteType.piggo,
+              isGazelleSite: siteType?.supportsGazelleDownloadToken ?? false,
+            ),
+          );
+        },
       );
-
-      if (result == null) return; // 用户取消了
+      if (confirmed == null || !mounted) return;
+      final (url: url, options: result) = confirmed;
 
       // 3. 判断下载模式
       final downloadToLocal = result['downloadToLocal'] as bool? ?? false;

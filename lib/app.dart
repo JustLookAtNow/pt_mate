@@ -37,6 +37,7 @@ import 'services/downloader/downloader_config.dart';
 import 'services/downloader/downloader_service.dart';
 import 'services/downloader/downloader_models.dart';
 import 'services/local_download_service.dart';
+import 'services/downloader/single_download_flow.dart';
 
 import 'pages/server_settings_page.dart';
 import 'widgets/app_accent.dart';
@@ -1967,27 +1968,31 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _onDownload(TorrentItem item) async {
+    final siteConfig = _currentSite;
     try {
-      // 1. 获取下载 URL
-      final url = await ApiService.instance.genDlToken(
-        id: item.id,
-        url: item.downloadUrl,
-      );
-
-      // 2. 弹出对话框让用户选择下载器设置
-      if (!mounted) return;
-      final result = await showDialog<Map<String, dynamic>>(
-        context: context,
-        builder: (_) => TorrentDownloadDialog(
-          torrentName: item.name,
-          downloadUrl: url,
-          includesPigGo: _currentSite?.siteType == SiteType.piggo,
-          isGazelleSite:
-              _currentSite?.siteType.supportsGazelleDownloadToken ?? false,
+      final siteType = siteConfig?.siteType;
+      final confirmed = await confirmSingleDownload(
+        deferUrl: siteType == SiteType.piggo,
+        resolveUrl: () => ApiService.instance.genDlToken(
+          id: item.id,
+          url: item.downloadUrl,
+          siteConfig: siteConfig,
         ),
+        confirm: (previewUrl) async {
+          if (!mounted) return null;
+          return showDialog<Map<String, dynamic>>(
+            context: context,
+            builder: (_) => TorrentDownloadDialog(
+              torrentName: item.name,
+              downloadUrl: previewUrl,
+              includesPigGo: siteType == SiteType.piggo,
+              isGazelleSite: siteType?.supportsGazelleDownloadToken ?? false,
+            ),
+          );
+        },
       );
-
-      if (result == null) return; // 用户取消了
+      if (confirmed == null || !mounted) return;
+      final (url: url, options: result) = confirmed;
 
       // 3. 判断下载模式
       final downloadToLocal = result['downloadToLocal'] as bool? ?? false;
@@ -1998,7 +2003,7 @@ class _HomePageState extends State<HomePage> {
             .downloadAndSaveTorrent(
               downloadUrl: url,
               torrentName: item.name,
-              siteConfig: _currentSite,
+              siteConfig: siteConfig,
             );
 
         if (mounted && savedPath != null) {
@@ -2019,12 +2024,17 @@ class _HomePageState extends State<HomePage> {
 
         // 4. 发送到下载器
         String finalUrl = url;
-        if (_currentSite?.siteType.supportsGazelleDownloadToken == true &&
+        if (siteType?.supportsGazelleDownloadToken == true &&
             downloadContext.useToken == true &&
             !finalUrl.contains('usetoken=1')) {
           finalUrl += '&usetoken=1';
         }
-        await _enqueueDownload(item, downloadContext, resolvedUrl: finalUrl);
+        await _enqueueDownload(
+          item,
+          downloadContext,
+          resolvedUrl: finalUrl,
+          sourceSite: siteConfig,
+        );
 
         if (mounted) {
           NotificationHelper.showInfo(
@@ -2311,6 +2321,7 @@ class _HomePageState extends State<HomePage> {
     TorrentItem item,
     BatchDownloadContext downloadContext, {
     String? resolvedUrl,
+    SiteConfig? sourceSite,
   }) async {
     if (_pendingDownloadRequests.contains(item.id)) {
       throw Exception('该项目正在处理下载请求');

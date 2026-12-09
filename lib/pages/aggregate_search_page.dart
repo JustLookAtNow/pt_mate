@@ -21,6 +21,7 @@ import '../services/downloader/downloader_config.dart';
 import '../services/downloader/downloader_service.dart';
 import '../services/downloader/downloader_models.dart';
 import '../services/local_download_service.dart';
+import '../services/downloader/single_download_flow.dart';
 
 import '../providers/aggregate_search_provider.dart';
 import '../widgets/batch_progress_card.dart';
@@ -1035,62 +1036,68 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
       // 1. 获取种子所属站点的配置
       final storage = Provider.of<StorageService>(context, listen: false);
       final allSites = await storage.loadSiteConfigs(includeApiKeys: true);
-      siteConfig = allSites.firstWhere(
+      final source = allSites.firstWhere(
         (site) => site.id == item.siteId,
         orElse: () => throw Exception('找不到站点配置: ${item.siteId}'),
       );
 
-      // 2. 获取下载 URL
-      final url = await ApiService.instance.genDlToken(
-        id: item.torrent.id,
-        url: item.torrent.downloadUrl,
-        siteConfig: siteConfig, // 传入站点配置
-      );
-
-      // 3. 弹出对话框让用户选择下载器设置
-      if (!mounted) return;
-      final siteType = siteConfig.siteType;
-      final result = await showDialog<Map<String, dynamic>>(
-        context: context,
-        builder: (_) => TorrentDownloadDialog(
-          torrentName: item.torrent.name,
-          downloadUrl: url,
-          includesPigGo: siteType == SiteType.piggo,
-          isGazelleSite: siteType.supportsGazelleDownloadToken,
+      siteConfig = source;
+      final siteType = source.siteType;
+      final confirmed = await confirmSingleDownload(
+        deferUrl: siteType == SiteType.piggo,
+        resolveUrl: () => ApiService.instance.genDlToken(
+          id: item.torrent.id,
+          url: item.torrent.downloadUrl,
+          siteConfig: source,
         ),
+        confirm: (previewUrl) async {
+          if (!mounted) return null;
+          return showDialog<Map<String, dynamic>>(
+            context: context,
+            builder: (_) => TorrentDownloadDialog(
+              torrentName: item.torrent.name,
+              downloadUrl: previewUrl,
+              includesPigGo: siteType == SiteType.piggo,
+              isGazelleSite: siteType.supportsGazelleDownloadToken,
+            ),
+          );
+        },
       );
 
-      if (result == null) return; // 用户取消了
-
-      // 4. 从对话框结果中获取设置
-      final clientConfig = result['clientConfig'] as DownloaderConfig;
-      final password = result['password'] as String;
-      final category = result['category'] as String?;
-      final tags = result['tags'] as List<String>?;
-      final savePath = result['savePath'] as String?;
-      final autoTMM = result['autoTMM'] as bool?;
-      final startPaused = result['startPaused'] as bool?;
-      final useToken = result['useToken'] as bool?;
-
-      // 5. 发送到 qBittorrent
-      String finalUrl = url;
-      if (siteConfig.siteType.supportsGazelleDownloadToken &&
-          useToken == true &&
-          !finalUrl.contains('usetoken=1')) {
-        finalUrl += '&usetoken=1';
-      }
-
-      await _onTorrentDownload(
-        item,
-        clientConfig,
-        password,
-        finalUrl,
-        category,
-        tags,
-        savePath,
-        autoTMM,
-        startPaused,
-        siteConfig,
+      if (!mounted) return;
+      await dispatchSingleDownload(
+        confirmed: confirmed,
+        saveLocal: (url) async {
+          final savedPath = await LocalDownloadService.instance
+              .downloadAndSaveTorrent(
+                downloadUrl: url,
+                torrentName: item.torrent.name,
+                siteConfig: source,
+              );
+          if (mounted && savedPath != null) {
+            NotificationHelper.showInfo(context, '种子文件已保存到: $savedPath');
+          }
+        },
+        enqueueRemote: (url, options) async {
+          var finalUrl = url;
+          if (siteType.supportsGazelleDownloadToken &&
+              options['useToken'] == true &&
+              !finalUrl.contains('usetoken=1')) {
+            finalUrl += '&usetoken=1';
+          }
+          await _onTorrentDownload(
+            item,
+            options['clientConfig'] as DownloaderConfig,
+            options['password'] as String,
+            finalUrl,
+            options['category'] as String?,
+            options['tags'] as List<String>?,
+            options['savePath'] as String?,
+            options['autoTMM'] as bool?,
+            options['startPaused'] as bool?,
+            source,
+          );
+        },
       );
     } catch (e) {
       if (mounted) {
