@@ -683,6 +683,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
         builder: (_) => TorrentDownloadDialog(
           torrentName: widget.torrentItem.name,
           downloadUrl: url,
+          includesPigGo: widget.siteConfig?.siteType == SiteType.piggo,
           isGazelleSite:
               widget.siteConfig?.siteType.supportsGazelleDownloadToken ?? false,
         ),

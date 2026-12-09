@@ -1049,12 +1049,14 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
 
       // 3. 弹出对话框让用户选择下载器设置
       if (!mounted) return;
+      final siteType = siteConfig.siteType;
       final result = await showDialog<Map<String, dynamic>>(
         context: context,
         builder: (_) => TorrentDownloadDialog(
           torrentName: item.torrent.name,
           downloadUrl: url,
-          isGazelleSite: siteConfig!.siteType.supportsGazelleDownloadToken,
+          includesPigGo: siteType == SiteType.piggo,
+          isGazelleSite: siteType.supportsGazelleDownloadToken,
         ),
       );
 
@@ -1429,6 +1431,9 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
       context: context,
       builder: (context) => TorrentDownloadDialog(
         itemCount: selectedItems.length,
+        includesPigGo: selectedItems.any(
+          (item) => sitesById[item.siteId]?.siteType == SiteType.piggo,
+        ),
         isGazelleSite: hasGazelle,
       ),
     );

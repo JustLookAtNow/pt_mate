@@ -11,6 +11,7 @@ class TorrentDownloadDialog extends StatefulWidget {
   final String? downloadUrl;
   final int? itemCount; // 批量下载时的项目数量
   final bool? isGazelleSite;
+  final bool includesPigGo;
 
   const TorrentDownloadDialog({
     super.key,
@@ -18,6 +19,7 @@ class TorrentDownloadDialog extends StatefulWidget {
     this.downloadUrl,
     this.itemCount,
     this.isGazelleSite,
+    this.includesPigGo = false,
   });
 
   @override
@@ -334,6 +336,10 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (widget.includesPigGo) ...[
+          const Text('猪猪网 API 不显示费用。下载收费种可能扣除站内积分，请先在猪猪网核对。'),
+          const SizedBox(height: 12),
+        ],
         // 下载模式选择
         Text('下载方式', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),

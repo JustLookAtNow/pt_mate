@@ -1217,6 +1217,7 @@ class _HomePageState extends State<HomePage> {
         : SearchCategoryConfig.getDefaultConfigs();
     setState(() {
       _currentSite = activeSite;
+      if (!activeSite.features.supportCollection) _onlyFavorites = false;
       _categories = categories;
       _selectedCategoryIndex = categories.isNotEmpty ? 0 : -1;
       _pageNumber = 1;
@@ -1702,7 +1703,8 @@ class _HomePageState extends State<HomePage> {
     final supportTorrentBrowse = requestSite.features.supportTorrentBrowse;
     final trimmedKeyword = _keywordCtrl.text.trim();
     final requestPageNumber = reset ? 1 : (pageNumber ?? _pageNumber);
-    final onlyFav = _onlyFavorites ? 1 : null;
+    final onlyFav =
+        requestSite.features.supportCollection && _onlyFavorites ? 1 : null;
 
     // 分类筛选与高级搜索是两项独立能力。分类站点即使不支持高级搜索，
     // 也需要把分类模板参数（例如 Jpopsuki 的 filter_cat）传给适配器。
@@ -1979,6 +1981,7 @@ class _HomePageState extends State<HomePage> {
         builder: (_) => TorrentDownloadDialog(
           torrentName: item.name,
           downloadUrl: url,
+          includesPigGo: _currentSite?.siteType == SiteType.piggo,
           isGazelleSite:
               _currentSite?.siteType.supportsGazelleDownloadToken ?? false,
         ),
@@ -3126,6 +3129,7 @@ class _HomePageState extends State<HomePage> {
       context: context,
       builder: (context) => TorrentDownloadDialog(
         itemCount: selectedItems.length,
+        includesPigGo: _currentSite?.siteType == SiteType.piggo,
         isGazelleSite:
             _currentSite?.siteType.supportsGazelleDownloadToken ?? false,
       ),
