@@ -2327,6 +2327,7 @@ class _HomePageState extends State<HomePage> {
       throw Exception('该项目正在处理下载请求');
     }
 
+    final siteConfig = sourceSite ?? _currentSite;
     _pendingDownloadRequests.add(item.id);
     try {
       var url =
@@ -2334,6 +2335,7 @@ class _HomePageState extends State<HomePage> {
           await ApiService.instance.genDlToken(
             id: item.id,
             url: item.downloadUrl,
+            siteConfig: siteConfig,
           );
 
       if (downloadContext.downloadToLocal) {
@@ -2341,11 +2343,11 @@ class _HomePageState extends State<HomePage> {
         await LocalDownloadService.instance.downloadAndSaveTorrent(
           downloadUrl: url,
           torrentName: item.name,
-          siteConfig: _currentSite,
+          siteConfig: siteConfig,
         );
       } else {
         // 远程下载器模式
-        if (_currentSite?.siteType.supportsGazelleDownloadToken == true &&
+        if (siteConfig?.siteType.supportsGazelleDownloadToken == true &&
             downloadContext.useToken == true &&
             !url.contains('usetoken=1')) {
           url += '&usetoken=1';
@@ -2361,7 +2363,7 @@ class _HomePageState extends State<HomePage> {
             autoTMM: downloadContext.autoTMM,
             startPaused: downloadContext.startPaused,
           ),
-          siteConfig: _currentSite,
+          siteConfig: siteConfig,
         );
       }
     } finally {

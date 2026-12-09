@@ -180,9 +180,23 @@ class DownloaderService {
     }
 
     final client = getClient(config: config, password: password);
-    await retryOnTimeout<void>(
-      () => client.addTask(effectiveParams, siteConfig: siteConfig),
-    );
+    Future<void> submit() =>
+        client.addTask(effectiveParams, siteConfig: siteConfig);
+
+    if (siteConfig?.siteType == SiteType.piggo) {
+      // A retry could fetch the paid file again or duplicate a submission
+      // that the downloader accepted before its response timed out.
+      try {
+        await submit();
+      } catch (error) {
+        if (!isTimeoutError(error)) rethrow;
+        throw Exception(
+          '猪猪网下载请求超时，结果未知。请先检查下载器任务和站点下载记录，再决定是否重试。',
+        );
+      }
+      return;
+    }
+    await retryOnTimeout<void>(submit);
   }
 
   /// 暂停下载任务
