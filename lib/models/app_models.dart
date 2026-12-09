@@ -796,7 +796,12 @@ class SiteConfig {
   final SiteType siteType; // 网站类型
   final bool isActive; // 是否激活
   final List<SearchCategoryConfig> searchCategories; // 查询分类配置
-  final SiteFeatures features; // 功能支持配置
+  final SiteFeatures _features; // 保存的功能支持配置
+
+  SiteFeatures get features =>
+      siteType == SiteType.piggo && !_features.supportTorrentBrowse
+      ? _features.copyWith(supportTorrentBrowse: true)
+      : _features;
   final String templateId; // 模板ID，记录创建时的模板，自定义为-1
   final int? siteColor; // 站点颜色（ARGB int），可选，缺失时使用哈希色
   final int operationIntervalMs; // 批量操作间隔（毫秒）
@@ -813,11 +818,13 @@ class SiteConfig {
     this.siteType = SiteType.mteam,
     this.isActive = true,
     this.searchCategories = const [],
-    this.features = SiteFeatures.mteamDefault,
+    SiteFeatures features = SiteFeatures.mteamDefault,
     this.templateId = '',
     this.siteColor,
     this.operationIntervalMs = 500,
-  });
+  // Keep the public features parameter while normalizing its exposed value.
+  // ignore: prefer_initializing_formals
+  }) : _features = features;
 
   SiteConfig copyWith({
     String? id,

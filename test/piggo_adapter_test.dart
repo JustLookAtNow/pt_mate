@@ -295,6 +295,32 @@ void main() {
     );
   });
 
+  test('PigGo forces browsing on for previously saved API sites', () async {
+    const disabled = SiteFeatures(
+      supportTorrentBrowse: false,
+      supportTorrentSearch: false,
+    );
+    final existing = {
+      ...config.toJson(),
+      'templateId': 'piggo',
+      'features': disabled.toJson(),
+    };
+    for (final site in [
+      SiteConfig.fromJson(existing),
+      (await SiteConfig.fromJsonAsync(existing)).config,
+      config.copyWith(features: disabled),
+    ]) {
+      expect(site.features.supportTorrentBrowse, isTrue);
+      expect(site.features.supportTorrentSearch, isFalse);
+      expect(site.toJson()['features']['supportTorrentBrowse'], isTrue);
+    }
+    expect(
+      config.copyWith(siteType: SiteType.mteam, features: disabled)
+          .features.supportTorrentBrowse,
+      isFalse,
+    );
+  });
+
   test(
     'migrates saved PigGo in place without treating Cookie as the token',
     () async {
@@ -305,6 +331,7 @@ void main() {
         'baseUrl': 'https://piggo.me',
         'apiKey': null,
         'isActive': false,
+        'features': const SiteFeatures(supportTorrentBrowse: false).toJson(),
       };
       final loaded = await SiteConfig.fromJsonAsync(old);
       expect(loaded.needsUpdate, isTrue);
@@ -314,6 +341,7 @@ void main() {
         expect(migrated.isActive, isFalse);
         expect(migrated.apiKey, isNull);
         expect(migrated.siteType.usesCookieAuthentication, isFalse);
+        expect(migrated.features.supportTorrentBrowse, isTrue);
         expect(migrated.features.supportCollection, isFalse);
         expect(migrated.features.supportHistory, isFalse);
         expect(SiteAdapterFactory.createAdapter(migrated), isA<PigGoAdapter>());
