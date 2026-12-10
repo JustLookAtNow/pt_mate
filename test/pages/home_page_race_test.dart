@@ -286,6 +286,57 @@ void main() {
     expect(find.text('旧站点内容'), findsNothing);
   });
 
+  for (final width in [320.0, 1440.0]) {
+    testWidgets('首页搜索栏显示已提交的关键词（宽度 $width）', (tester) async {
+      final appState = _FakeAppState(_site('site-a', '站点 A'));
+      final search = _FakeHomeSearchExecutor();
+      await _pumpHome(tester, appState, search, width: width);
+      search.invocations.single.complete(items: []);
+      await tester.pumpAndSettle();
+
+      final button = find.byKey(const ValueKey('home-feed-search'));
+      final field = find.byKey(const ValueKey('search-keyword-field'));
+      final submit = find.byKey(const ValueKey('home-search-submit-button'));
+      final keyword = List.filled(12, '星际穿越').join(' ');
+      Finder label(String text) =>
+          find.descendant(of: button, matching: find.text(text));
+      Future<void> openSearch() async {
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      expect(label('搜索资源'), findsOneWidget);
+      await openSearch();
+      await tester.enterText(field, '  $keyword  ');
+      await tester.tap(submit);
+      await _pumpUntil(tester, () => search.invocations.length == 2);
+      expect(search.invocations.last.keyword, keyword);
+      search.invocations.last.complete(items: []);
+      await tester.pumpAndSettle();
+      final keywordLabel = tester.widget<Text>(label(keyword));
+      expect(keywordLabel.maxLines, 1);
+      expect(keywordLabel.overflow, TextOverflow.ellipsis);
+      expect(tester.takeException(), isNull);
+
+      await openSearch();
+      expect(tester.widget<TextField>(field).controller!.text.trim(), keyword);
+      await tester.enterText(field, '未提交的新词');
+      await tester.tap(find.widgetWithText(TextButton, '取消'));
+      await tester.pumpAndSettle();
+      expect(label(keyword), findsOneWidget);
+      expect(search.invocations, hasLength(2));
+
+      await openSearch();
+      await tester.enterText(field, '   ');
+      await tester.tap(submit);
+      await _pumpUntil(tester, () => search.invocations.length == 3);
+      expect(search.invocations.last.keyword, isNull);
+      search.invocations.last.complete(items: []);
+      await tester.pumpAndSettle();
+      expect(label('搜索资源'), findsOneWidget);
+    });
+  }
+
   testWidgets('分类切换后旧请求失败不会覆盖结果或提前结束加载', (tester) async {
     final appState = _FakeAppState(_site('site-a', '站点 A'));
     final search = _FakeHomeSearchExecutor();
@@ -765,6 +816,7 @@ class _FakeHomeSearchExecutor {
   }) {
     final invocation = _HomeSearchInvocation(
       siteConfig: siteConfig,
+      keyword: keyword,
       pageNumber: pageNumber,
       pageSize: pageSize,
       additionalParams: additionalParams,
@@ -777,12 +829,14 @@ class _FakeHomeSearchExecutor {
 class _HomeSearchInvocation {
   _HomeSearchInvocation({
     required this.siteConfig,
+    required this.keyword,
     required this.pageNumber,
     required this.pageSize,
     required this.additionalParams,
   });
 
   final SiteConfig siteConfig;
+  final String? keyword;
   final int pageNumber;
   final int pageSize;
   final Map<String, dynamic>? additionalParams;
