@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -17,6 +18,20 @@ class PigGoAdapter implements SiteAdapter {
   static const _api = 'https://api.piggo.me/v1/api';
   static const _web = 'https://piggo.me';
   final Dio _client;
+
+  static const _catalogTtl = Duration(minutes: 15);
+  static const _catalogFailureDelay = Duration(seconds: 30);
+  static const _labelSearchWait = Duration(seconds: 4);
+  static const _labelGroups = {
+    'category_ids': 'categories',
+    'taxonomy_ids': 'taxonomies',
+    'tag_ids': 'tags',
+  };
+  Map<String, dynamic>? _cachedCatalog;
+  Map<String, Map<int, String>> _cachedLabelIndex = const {};
+  DateTime? _catalogExpiresAt;
+  DateTime? _catalogRetryAt;
+  Future<Map<String, dynamic>>? _catalogRequest;
 
   @override
   late final SiteConfig siteConfig;
@@ -174,16 +189,22 @@ class PigGoAdapter implements SiteAdapter {
     if (items is! List) {
       throw const SiteServiceException(message: '猪猪网未返回有效的搜索列表');
     }
+    final validItems = items
+        .map(_object)
+        .where((item) => (_int(item['id']) ?? 0) > 0)
+        .toList();
+    final hasLabels = validItems.any(
+      (item) => _labelGroups.keys.any(
+        (key) => item[key] is List && (item[key] as List).isNotEmpty,
+      ),
+    );
+    final labelIndex = hasLabels ? await _catalogLabelIndex() : null;
     return TorrentSearchResult(
       pageNumber: _int(data['page']) ?? page,
       pageSize: _int(data['per_page']) ?? size,
       total: _int(data['total']) ?? 0,
       totalPages: _int(data['pages']) ?? 0,
-      items: items
-          .map(_object)
-          .where((item) => (_int(item['id']) ?? 0) > 0)
-          .map(_item)
-          .toList(),
+      items: validItems.map((item) => _item(item, labelIndex)).toList(),
     );
   }
 
@@ -215,9 +236,23 @@ class PigGoAdapter implements SiteAdapter {
         : '$_web/detail/$id';
   }
 
-  static TorrentItem _item(Map<String, dynamic> item) {
+  static TorrentItem _item(
+    Map<String, dynamic> item,
+    Map<String, Map<int, String>>? labelIndex,
+  ) {
     final id = _int(item['id']).toString();
     final name = _text(item['name']);
+    final tags = TagType.matchTags(name);
+    final seen = tags.map((tag) => tag.content.toLowerCase()).toSet();
+    final labels = <String>[];
+    if (labelIndex != null) {
+      for (final group in _labelGroups.keys) {
+        for (final value in _list(item[group])) {
+          final name = labelIndex[group]?[_int(value)];
+          if (name != null && seen.add(name.toLowerCase())) labels.add(name);
+        }
+      }
+    }
     return TorrentItem(
       id: id,
       name: name,
@@ -234,7 +269,8 @@ class PigGoAdapter implements SiteAdapter {
       ),
       imageList: const [],
       cover: _text(item['cover']),
-      tags: TagType.matchTags(name),
+      tags: tags,
+      catalogLabels: List.unmodifiable(labels),
     );
   }
 
@@ -272,11 +308,67 @@ class PigGoAdapter implements SiteAdapter {
     return true;
   }
 
+  static List<dynamic> _list(Object? value) => value is List ? value : const [];
+
+  Future<Map<String, dynamic>> _loadCatalog({bool refresh = false}) async {
+    final pending = _catalogRequest;
+    if (pending != null) return pending;
+    final cached = _cachedCatalog;
+    final now = DateTime.now();
+    if (!refresh && cached != null && _catalogExpiresAt?.isAfter(now) == true) {
+      return cached;
+    }
+    final request = _post('/catalog');
+    _catalogRequest = request;
+    try {
+      final data = await request;
+      _cachedCatalog = data;
+      _cachedLabelIndex = _indexLabels(data);
+      _catalogExpiresAt = DateTime.now().add(_catalogTtl);
+      _catalogRetryAt = null;
+      return data;
+    } on SiteException {
+      _catalogRetryAt = DateTime.now().add(_catalogFailureDelay);
+      rethrow;
+    } finally {
+      _catalogRequest = null;
+    }
+  }
+
+  Future<Map<String, Map<int, String>>> _catalogLabelIndex() async {
+    if (_catalogRetryAt?.isAfter(DateTime.now()) != true) {
+      try {
+        await _loadCatalog().timeout(_labelSearchWait);
+      } on SiteException {
+        // Supplementary labels must not hide otherwise valid search results.
+      } on TimeoutException {
+        // The shared request can still populate the cache for the next page.
+      }
+    }
+    return _cachedLabelIndex;
+  }
+
+  static Map<String, Map<int, String>> _indexLabels(
+    Map<String, dynamic> catalog,
+  ) {
+    final index = <String, Map<int, String>>{};
+    for (final group in _labelGroups.entries) {
+      final names = <int, String>{};
+      for (final row in _list(catalog[group.value]).map(_object)) {
+        final id = _int(row['id']);
+        final name = _text(row['name']).trim();
+        if (id != null && name.isNotEmpty) names[id] = name;
+      }
+      index[group.key] = names;
+    }
+    return index;
+  }
+
   @override
   Future<List<SearchCategoryConfig>> getSearchCategories() async {
-    final data = await _post('/catalog');
-    final sections = (data['sections'] as List? ?? const []).map(_object);
-    final categories = (data['categories'] as List? ?? const []).map(_object);
+    final data = await _loadCatalog(refresh: true);
+    final sections = _list(data['sections']).map(_object);
+    final categories = _list(data['categories']).map(_object);
     final result = <SearchCategoryConfig>[
       const SearchCategoryConfig(
         id: 'all',

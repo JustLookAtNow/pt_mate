@@ -164,6 +164,7 @@ class TorrentItem {
   final String? imdbRating; // IMDB评分
   final bool isTop; // 是否置顶（M-Team：toppingLevel>0）
   final List<TagType> tags; // 种子标签
+  final List<String> catalogLabels; // 站点分类、属性和标签的原始名称
   final int comments; // 评论数量
 
   TorrentItem({
@@ -187,6 +188,7 @@ class TorrentItem {
     this.imdbRating = 'N/A',
     this.isTop = false,
     this.tags = const [],
+    this.catalogLabels = const [],
     this.comments = 0,
   });
 
@@ -209,6 +211,7 @@ class TorrentItem {
     DateTime? createdDate,
     bool? isTop,
     List<TagType>? tags,
+    List<String>? catalogLabels,
     int? comments,
   }) {
     return TorrentItem(
@@ -232,6 +235,7 @@ class TorrentItem {
       imdbRating: imdbRating,
       isTop: isTop ?? this.isTop,
       tags: tags ?? this.tags,
+      catalogLabels: catalogLabels ?? this.catalogLabels,
       comments: comments ?? this.comments,
     );
   }

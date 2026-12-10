@@ -96,8 +96,98 @@ void main() {
     expect(r.items.single.discount, DiscountType.normal);
   });
 
+  test(
+    'resolves independent catalog ID groups and reuses the catalog',
+    () async {
+      var catalogCalls = 0;
+      final a = await adapter((request, handler) {
+        if (request.uri.path.endsWith('/catalog')) {
+          catalogCalls++;
+          reply(request, handler, {
+            'sections': [
+              {'id': 1, 'name': '电影'},
+            ],
+            'categories': [
+              {'id': 3, 'name': '华语', 'section_id': 1},
+              {'id': 5, 'name': '纪录片', 'section_id': 1},
+            ],
+            'taxonomies': [
+              {'id': 3, 'name': '国语'},
+              {'id': 10, 'name': ' 4K '},
+            ],
+            'tags': [
+              {'id': 3, 'name': '华语'},
+              {'id': 10, 'name': '官方'},
+              {'id': 15, 'name': ' '},
+            ],
+          });
+        } else {
+          reply(request, handler, {
+            'items': [
+              {
+                ...torrent,
+                'name': 'Example 2160p',
+                'category_ids': [3, '5', 3, 999],
+                'taxonomy_ids': [3, 10],
+                'tag_ids': [3, 10, 15],
+              },
+            ],
+            'page': 1,
+            'pages': 2,
+          });
+        }
+      });
+      final results = await Future.wait([
+        a.searchTorrents(),
+        a.searchTorrents(pageNumber: 2),
+      ]);
+      for (final result in results) {
+        final item = result.items.single;
+        expect(item.catalogLabels, ['华语', '纪录片', '国语', '官方']);
+        expect(
+          item.copyWith(collection: true).catalogLabels,
+          item.catalogLabels,
+        );
+        expect(item.tags, [TagType.fourK]);
+        expect(item.discount, DiscountType.normal);
+      }
+      expect(catalogCalls, 1);
+      // A settings refresh replaces the catalog, then search reuses it.
+      await a.getSearchCategories();
+      expect((await a.searchTorrents()).items.single.catalogLabels, isNotEmpty);
+      expect(catalogCalls, 2);
+    },
+  );
+
+  test('missing catalog labels never turn search into an error', () async {
+    var catalogCalls = 0;
+    final a = await adapter((request, handler) {
+      if (request.uri.path.endsWith('/catalog')) {
+        catalogCalls++;
+        reply(request, handler, {}, status: 503, code: 1);
+      } else {
+        reply(request, handler, {
+          'items': [
+            {
+              ...torrent,
+              'category_ids': [3],
+              'taxonomy_ids': [10],
+            },
+          ],
+        });
+      }
+    });
+    for (var i = 0; i < 2; i++) {
+      final item = (await a.searchTorrents()).items.single;
+      expect(item.id, '123');
+      expect(item.catalogLabels, isEmpty);
+    }
+    expect(catalogCalls, 1);
+  });
+
   test('empty search remains a valid result', () async {
     final a = await adapter((request, handler) {
+      expect(request.uri.path, '/v1/api/torrents');
       reply(request, handler, {'items': [], 'page': 1, 'pages': 0});
     });
     expect((await a.searchTorrents()).items, isEmpty);
