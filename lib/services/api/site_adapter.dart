@@ -1,5 +1,6 @@
 import '../../models/app_models.dart';
 import 'mteam_adapter.dart';
+import 'piggo_adapter.dart';
 import 'nexusphp_adapter.dart';
 import 'nexusphp_web_adapter.dart';
 import 'web_adapter.dart';
@@ -77,6 +78,8 @@ class SiteAdapterFactory {
         return RousiAdapter();
       case SiteType.gazelle:
         return GazelleAdapter();
+      case SiteType.piggo:
+        return PigGoAdapter();
       case SiteType.unit3d:
         return Unit3dAdapter();
     }

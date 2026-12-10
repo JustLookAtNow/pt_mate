@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pt_mate/models/app_models.dart';
 import 'package:pt_mate/services/downloader/downloader_client.dart';
@@ -15,11 +16,26 @@ class _RecordingClient implements DownloaderClient {
   final List<AddTaskParams> requests = [];
   final List<SiteConfig?> sites = [];
   bool timeoutOnce = false;
+  bool simulateRelay = false;
+  int fileGets = 0;
+  int downloaderSubmits = 0;
 
   @override
   Future<void> addTask(AddTaskParams params, {SiteConfig? siteConfig}) async {
     requests.add(params);
     sites.add(siteConfig);
+    if (simulateRelay) {
+      // Fetch succeeds; the downloader receives the submit but times out
+      // returning its result. A replay would increment both counters.
+      fileGets++;
+      downloaderSubmits++;
+      if (downloaderSubmits == 1) {
+        throw DioException(
+          requestOptions: RequestOptions(path: '/torrent-add'),
+          type: DioExceptionType.receiveTimeout,
+        );
+      }
+    }
     if (timeoutOnce) {
       timeoutOnce = false;
       throw TimeoutException('test timeout');
@@ -166,6 +182,30 @@ void main() {
     expect(client.requests, hasLength(2));
     expect(client.requests[0], same(client.requests[1]));
     expect(client.requests.last.tags, ['手选标签', '站点/M-Team']);
+  });
+
+  test('猪猪网中转取种成功后下载器响应超时，不重复取种或提交', () async {
+    client.simulateRelay = true;
+    const piggo = SiteConfig(
+      id: 'piggo',
+      name: '猪猪网',
+      baseUrl: 'https://piggo.me',
+      siteType: SiteType.piggo,
+    );
+
+    await expectLater(
+      submit(source: piggo),
+      throwsA(
+        isA<Exception>().having(
+          (error) => error.toString(),
+          'actionable message',
+          allOf(contains('结果未知'), contains('检查下载器任务')),
+        ),
+      ),
+    );
+    expect(client.sites.single, same(piggo));
+    expect(client.fileGets, 1);
+    expect(client.downloaderSubmits, 1);
   });
 
   for (final type in [

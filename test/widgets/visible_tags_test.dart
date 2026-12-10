@@ -163,6 +163,31 @@ void main() {
     });
   }
 
+  for (final isAggregateMode in [false, true]) {
+    testWidgets('站点目录标签显示在种子行：aggregate=$isAggregateMode', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final settings = DisplaySettingsManager(StorageService.instance);
+      addTearDown(settings.dispose);
+      final item = _torrent().copyWith(catalogLabels: ['华语', '纪录片', '国语']);
+      await tester.pumpWidget(
+        _harness(settings, [item], isAggregateMode: isAggregateMode),
+      );
+      await tester.pumpAndSettle();
+      Finder labelInCard(String label) => find.descendant(
+        of: find.byKey(ValueKey(item.id)),
+        matching: find.text(label),
+      );
+      expect(labelInCard('华语'), findsOneWidget);
+      expect(labelInCard('纪录片'), findsOneWidget);
+      expect(labelInCard('国语'), findsOneWidget);
+      expect(labelInCard('FREE'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('隐藏标签仍保留优惠、置顶和评分', (tester) async {
     final settings = DisplaySettingsManager(StorageService.instance);
     addTearDown(settings.dispose);
