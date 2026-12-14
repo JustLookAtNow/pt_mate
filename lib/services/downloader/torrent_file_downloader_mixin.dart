@@ -19,6 +19,7 @@ mixin TorrentFileDownloaderMixin {
     SiteConfig? siteConfig,
   }) async {
     List<int> result;
+    final isPigGo = siteConfig?.siteType == SiteType.piggo;
     final requestUrl = url.startsWith('##') ? url.substring(2) : url;
 
     try {
@@ -27,18 +28,19 @@ mixin TorrentFileDownloaderMixin {
         headers['Cookie'] = siteConfig!.cookie!;
       }
 
-      final response = await retryOnTimeout(
-        () => dio.get<List<int>>(
-          requestUrl,
-          options: Options(
-            responseType: ResponseType.bytes,
-            followRedirects: true,
-            maxRedirects: 5,
-            headers: headers.isEmpty ? null : headers,
-            validateStatus: (status) => status != null && status < 400,
-          ),
+      Future<Response<List<int>>> fetch() => dio.get<List<int>>(
+        requestUrl,
+        options: Options(
+          responseType: ResponseType.bytes,
+          followRedirects: true,
+          maxRedirects: 5,
+          headers: headers.isEmpty ? null : headers,
+          validateStatus: (status) => status != null && status < 400,
         ),
       );
+      // PigGo can debit site points when the file is pulled. If the response
+      // times out, don't automatically repeat a GET that might already count.
+      final response = isPigGo ? await fetch() : await retryOnTimeout(fetch);
 
       if (response.realUri.toString().contains('login') ||
           response.realUri.toString().contains('verify')) {
@@ -61,13 +63,14 @@ mixin TorrentFileDownloaderMixin {
         );
       }
 
+      if (isPigGo) throw Exception('猪猪网下载失败，请先在站点确认是否已计次再重试');
       throw Exception('Failed to download torrent file: ${e.message}');
     } catch (e) {
       throw Exception('Failed to download torrent file: $e');
     }
 
     // DEBUG: 保存文件以供检查
-    if (kDebugMode) {
+    if (kDebugMode && !isPigGo) {
       try {
         if (Platform.isLinux) {
           final debugFile = File('/tmp/debug_ptmate.torrent');

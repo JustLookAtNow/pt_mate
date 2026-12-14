@@ -223,7 +223,11 @@ class ApiService {
     String? url,
     SiteConfig? siteConfig,
   }) async {
-    if (url != null && url.isNotEmpty && !url.contains('{jwt}')) {
+    final targetType = (siteConfig ?? _activeAdapter?.siteConfig)?.siteType;
+    if (targetType != SiteType.piggo &&
+        url != null &&
+        url.isNotEmpty &&
+        !url.contains('{jwt}')) {
       return url;
     }
 

@@ -37,6 +37,7 @@ import 'services/downloader/downloader_config.dart';
 import 'services/downloader/downloader_service.dart';
 import 'services/downloader/downloader_models.dart';
 import 'services/local_download_service.dart';
+import 'services/downloader/single_download_flow.dart';
 
 import 'pages/server_settings_page.dart';
 import 'widgets/app_accent.dart';
@@ -1217,6 +1218,7 @@ class _HomePageState extends State<HomePage> {
         : SearchCategoryConfig.getDefaultConfigs();
     setState(() {
       _currentSite = activeSite;
+      if (!activeSite.features.supportCollection) _onlyFavorites = false;
       _categories = categories;
       _selectedCategoryIndex = categories.isNotEmpty ? 0 : -1;
       _pageNumber = 1;
@@ -1702,7 +1704,8 @@ class _HomePageState extends State<HomePage> {
     final supportTorrentBrowse = requestSite.features.supportTorrentBrowse;
     final trimmedKeyword = _keywordCtrl.text.trim();
     final requestPageNumber = reset ? 1 : (pageNumber ?? _pageNumber);
-    final onlyFav = _onlyFavorites ? 1 : null;
+    final onlyFav =
+        requestSite.features.supportCollection && _onlyFavorites ? 1 : null;
 
     // 分类筛选与高级搜索是两项独立能力。分类站点即使不支持高级搜索，
     // 也需要把分类模板参数（例如 Jpopsuki 的 filter_cat）传给适配器。
@@ -1965,26 +1968,31 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _onDownload(TorrentItem item) async {
+    final siteConfig = _currentSite;
     try {
-      // 1. 获取下载 URL
-      final url = await ApiService.instance.genDlToken(
-        id: item.id,
-        url: item.downloadUrl,
-      );
-
-      // 2. 弹出对话框让用户选择下载器设置
-      if (!mounted) return;
-      final result = await showDialog<Map<String, dynamic>>(
-        context: context,
-        builder: (_) => TorrentDownloadDialog(
-          torrentName: item.name,
-          downloadUrl: url,
-          isGazelleSite:
-              _currentSite?.siteType.supportsGazelleDownloadToken ?? false,
+      final siteType = siteConfig?.siteType;
+      final confirmed = await confirmSingleDownload(
+        deferUrl: siteType == SiteType.piggo,
+        resolveUrl: () => ApiService.instance.genDlToken(
+          id: item.id,
+          url: item.downloadUrl,
+          siteConfig: siteConfig,
         ),
+        confirm: (previewUrl) async {
+          if (!mounted) return null;
+          return showDialog<Map<String, dynamic>>(
+            context: context,
+            builder: (_) => TorrentDownloadDialog(
+              torrentName: item.name,
+              downloadUrl: previewUrl,
+              includesPigGo: siteType == SiteType.piggo,
+              isGazelleSite: siteType?.supportsGazelleDownloadToken ?? false,
+            ),
+          );
+        },
       );
-
-      if (result == null) return; // 用户取消了
+      if (confirmed == null || !mounted) return;
+      final (url: url, options: result) = confirmed;
 
       // 3. 判断下载模式
       final downloadToLocal = result['downloadToLocal'] as bool? ?? false;
@@ -1995,7 +2003,7 @@ class _HomePageState extends State<HomePage> {
             .downloadAndSaveTorrent(
               downloadUrl: url,
               torrentName: item.name,
-              siteConfig: _currentSite,
+              siteConfig: siteConfig,
             );
 
         if (mounted && savedPath != null) {
@@ -2016,12 +2024,17 @@ class _HomePageState extends State<HomePage> {
 
         // 4. 发送到下载器
         String finalUrl = url;
-        if (_currentSite?.siteType.supportsGazelleDownloadToken == true &&
+        if (siteType?.supportsGazelleDownloadToken == true &&
             downloadContext.useToken == true &&
             !finalUrl.contains('usetoken=1')) {
           finalUrl += '&usetoken=1';
         }
-        await _enqueueDownload(item, downloadContext, resolvedUrl: finalUrl);
+        await _enqueueDownload(
+          item,
+          downloadContext,
+          resolvedUrl: finalUrl,
+          sourceSite: siteConfig,
+        );
 
         if (mounted) {
           NotificationHelper.showInfo(
@@ -2308,11 +2321,13 @@ class _HomePageState extends State<HomePage> {
     TorrentItem item,
     BatchDownloadContext downloadContext, {
     String? resolvedUrl,
+    SiteConfig? sourceSite,
   }) async {
     if (_pendingDownloadRequests.contains(item.id)) {
       throw Exception('该项目正在处理下载请求');
     }
 
+    final siteConfig = sourceSite ?? _currentSite;
     _pendingDownloadRequests.add(item.id);
     try {
       var url =
@@ -2320,6 +2335,7 @@ class _HomePageState extends State<HomePage> {
           await ApiService.instance.genDlToken(
             id: item.id,
             url: item.downloadUrl,
+            siteConfig: siteConfig,
           );
 
       if (downloadContext.downloadToLocal) {
@@ -2327,11 +2343,11 @@ class _HomePageState extends State<HomePage> {
         await LocalDownloadService.instance.downloadAndSaveTorrent(
           downloadUrl: url,
           torrentName: item.name,
-          siteConfig: _currentSite,
+          siteConfig: siteConfig,
         );
       } else {
         // 远程下载器模式
-        if (_currentSite?.siteType.supportsGazelleDownloadToken == true &&
+        if (siteConfig?.siteType.supportsGazelleDownloadToken == true &&
             downloadContext.useToken == true &&
             !url.contains('usetoken=1')) {
           url += '&usetoken=1';
@@ -2347,7 +2363,7 @@ class _HomePageState extends State<HomePage> {
             autoTMM: downloadContext.autoTMM,
             startPaused: downloadContext.startPaused,
           ),
-          siteConfig: _currentSite,
+          siteConfig: siteConfig,
         );
       }
     } finally {
@@ -3126,6 +3142,7 @@ class _HomePageState extends State<HomePage> {
       context: context,
       builder: (context) => TorrentDownloadDialog(
         itemCount: selectedItems.length,
+        includesPigGo: _currentSite?.siteType == SiteType.piggo,
         isGazelleSite:
             _currentSite?.siteType.supportsGazelleDownloadToken ?? false,
       ),

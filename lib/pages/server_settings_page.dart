@@ -2378,7 +2378,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
     String title,
     String subtitle,
     bool value,
-    ValueChanged<bool> onChanged,
+    ValueChanged<bool>? onChanged,
   ) {
     return SwitchListTile(
       title: Text(title),
@@ -3433,13 +3433,18 @@ class _SiteEditPageState extends State<SiteEditPage> {
                         ),
                         _buildFeatureSwitch(
                           '种子浏览',
-                          '是否支持仅浏览功能',
-                          _siteFeatures.supportTorrentBrowse,
-                          (value) => setState(() {
-                            _siteFeatures = _siteFeatures.copyWith(
-                              supportTorrentBrowse: value,
-                            );
-                          }),
+                          _selectedSiteType == SiteType.piggo
+                              ? '猪猪网固定开启，可不输入关键词浏览'
+                              : '是否支持仅浏览功能',
+                          _selectedSiteType == SiteType.piggo ||
+                              _siteFeatures.supportTorrentBrowse,
+                          _selectedSiteType == SiteType.piggo
+                              ? null
+                              : (value) => setState(() {
+                                  _siteFeatures = _siteFeatures.copyWith(
+                                    supportTorrentBrowse: value,
+                                  );
+                                }),
                         ),
                         _buildFeatureSwitch(
                           '种子搜索',

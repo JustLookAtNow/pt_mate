@@ -1601,6 +1601,8 @@ class _TagsRatingRow extends StatelessWidget {
       for (final tag in torrent.tags)
         if (visibleTagNames.contains(tag.name))
           _TagChip(tag: tag, homeFeed: homeFeed),
+      for (final label in torrent.catalogLabels)
+        _CatalogLabelChip(label: label),
     ];
     final ratings = ratingBadges;
     if (tags.isEmpty && ratings == null) return const SizedBox.shrink();
@@ -1939,6 +1941,35 @@ class _TagChip extends StatelessWidget {
           color: homeFeed && tag.color.computeLuminance() > 0.18
               ? Colors.black
               : Colors.white,
+          fontSize: 10,
+          fontWeight: FontWeight.w500,
+          height: 1.1,
+        ),
+      ),
+    );
+  }
+}
+
+class _CatalogLabelChip extends StatelessWidget {
+  const _CatalogLabelChip({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer,
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: colors.onSecondaryContainer,
           fontSize: 10,
           fontWeight: FontWeight.w500,
           height: 1.1,
