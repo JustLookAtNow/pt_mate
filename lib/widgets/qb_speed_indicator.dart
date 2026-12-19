@@ -190,7 +190,7 @@ class _QbSpeedIndicatorState extends State<QbSpeedIndicator> {
         padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 8, vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -203,6 +203,8 @@ class _QbSpeedIndicatorState extends State<QbSpeedIndicator> {
                   '↑${Formatters.speedFromBytesPerSec(info.upSpeed)}${ScreenUtils.isLargeScreen(context) ? " (${Formatters.dataFromBytes(info.upTotal)})" : ""} ↓${Formatters.speedFromBytesPerSec(info.dlSpeed)}${ScreenUtils.isLargeScreen(context) ? " (${Formatters.dataFromBytes(info.dlTotal)})" : ""}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: foregroundColor,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -211,7 +213,9 @@ class _QbSpeedIndicatorState extends State<QbSpeedIndicator> {
             Text(
               '剩余空间: ${Formatters.dataFromBytes(serverState.freeSpaceOnDisk)}',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: foregroundColor.withValues(alpha: 0.8),
+                color: foregroundColor,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],

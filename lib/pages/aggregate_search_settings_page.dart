@@ -397,10 +397,7 @@ class _AggregateSearchSettingsPageState
               children: [
                 TextField(
                   controller: nameController,
-                  decoration: const InputDecoration(
-                    labelText: '配置名称',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: const InputDecoration(labelText: '配置名称'),
                 ),
                 const SizedBox(height: 16),
                 Text('选择站点和分类', style: Theme.of(context).textTheme.titleSmall),

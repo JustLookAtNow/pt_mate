@@ -87,6 +87,7 @@ class StorageKeys {
   static const String deviceIdFallback = 'device_id.fallback';
 
   // 主题相关
+  static const String blueSky = 'theme.blueSky';
   static const String themeMode = 'theme.mode'; // system | light | dark
   static const String themeUseDynamic = 'theme.useDynamic'; // bool
   static const String themeSeedColor = 'theme.seedColor'; // int (ARGB)
@@ -2072,6 +2073,7 @@ class StorageService {
       'activeSiteId',
       'downloaderConfigs',
       'defaultDownloaderId',
+      'blueSky',
       'themeMode',
       'dynamicColor',
       'seedColor',
@@ -2099,6 +2101,7 @@ class StorageService {
         (decoded.containsKey('defaultDownloaderId') &&
             decoded['defaultDownloaderId'] != null &&
             decoded['defaultDownloaderId'] is! String) ||
+        (decoded.containsKey('blueSky') && decoded['blueSky'] is! bool) ||
         (decoded.containsKey('themeMode') && decoded['themeMode'] is! String) ||
         (decoded.containsKey('dynamicColor') &&
             decoded['dynamicColor'] is! bool) ||
@@ -4306,6 +4309,13 @@ class StorageService {
   }
 
   // 主题相关：保存与读取
+  Future<void> saveBlueSky(bool value) async {
+    await (await _prefs).setBool(StorageKeys.blueSky, value);
+  }
+
+  Future<bool> loadBlueSky() async =>
+      (await _prefs).getBool(StorageKeys.blueSky) ?? false;
+
   Future<void> saveThemeMode(String mode) async {
     final prefs = await _prefs;
     await prefs.setString(StorageKeys.themeMode, mode);
@@ -4939,6 +4949,7 @@ class StorageService {
         );
       }
     }
+    await persistBool('blueSky', StorageKeys.blueSky);
     await persistString('themeMode', StorageKeys.themeMode);
     await persistBool('dynamicColor', StorageKeys.themeUseDynamic);
     await persistInt('seedColor', StorageKeys.themeSeedColor);

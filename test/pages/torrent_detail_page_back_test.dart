@@ -35,6 +35,10 @@ void main() {
     WidgetTester tester, {
     SiteConfig? siteConfig,
     String? description,
+    SiteFeatures features = const SiteFeatures(
+      supportDownload: false,
+      supportCollection: false,
+    ),
     TargetPlatform platform = TargetPlatform.iOS,
   }) async {
     if (siteConfig != null) {
@@ -55,6 +59,8 @@ void main() {
                         id: '42',
                         name: '测试种子',
                         smallDescr: '',
+                        discount: DiscountType.free,
+                        tags: const [TagType.fourK],
                         discountEndTime: null,
                         downloadUrl: '',
                         description: description,
@@ -65,10 +71,7 @@ void main() {
                         imageList: const [],
                         cover: '',
                       ),
-                      siteFeatures: const SiteFeatures(
-                        supportDownload: false,
-                        supportCollection: false,
-                      ),
+                      siteFeatures: features,
                       downloaderConfigs: const [],
                       siteConfig: siteConfig,
                     ),
@@ -100,9 +103,40 @@ void main() {
     features: SiteFeatures(nativeDetail: nativeDetail),
   );
 
+  for (final width in [360.0, 1000.0]) {
+    testWidgets('详情摘要与操作布局 ${width}px', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 760);
+      addTearDown(tester.view.reset);
+      await openDetail(
+        tester,
+        siteConfig: webSite(nativeDetail: true),
+        description: '<p>种子描述</p>',
+        features: const SiteFeatures(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('FREE'), findsOneWidget);
+      expect(find.text('4K'), findsOneWidget);
+      expect(find.text('评论'), findsNothing);
+      final download = tester.getCenter(find.text('下载'));
+      final favorite = tester.getCenter(find.text('收藏'));
+      final intro = tester.getTopLeft(find.text('影片简介'));
+      if (width <= 768) {
+        expect(download.dy, favorite.dy);
+        expect(download.dy, lessThan(intro.dy));
+      } else {
+        expect(download.dy, lessThan(favorite.dy));
+        expect(download.dx, lessThan(intro.dx));
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('iOS 详情加载失败时左边缘右滑返回列表', (tester) async {
     await openDetail(tester);
     expect(find.textContaining('加载失败:'), findsOneWidget);
+    expect(find.text('下载'), findsNothing);
+    expect(find.text('收藏'), findsNothing);
 
     await swipeBack(tester);
 
@@ -130,7 +164,9 @@ void main() {
     final controller = webViewPlatform.controller;
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
     final gesture = await tester.startGesture(const Offset(1, 200));
-    await gesture.moveBy(const Offset(150, 0));
+    await gesture.moveBy(const Offset(30, 0));
+    await tester.pump();
+    await gesture.moveBy(const Offset(120, 0));
     await tester.pump();
     expect(navigator.userGestureInProgress, isTrue);
     expect(tester.getTopLeft(find.byType(Scaffold).last).dx, greaterThan(0));

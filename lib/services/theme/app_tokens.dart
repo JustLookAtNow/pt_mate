@@ -106,8 +106,8 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     discountFree: Color(0xFF2E7D32), // green.shade800 提高浅色下对比度
     discountPercent: Color(0xFFB26A00), // amber 深化
     discountOther: Color(0xFF0277BD), // lightBlue.shade800
-    seeders: Color(0xFF2E7D32),
-    leechers: Color(0xFFC62828),
+    seeders: Color(0xff238335),
+    leechers: Color(0xffbb5000),
     favorite: Color(0xFFE53935),
     imdbBadge: Color(0xFFF5C518),
     onImdbBadge: Colors.black,
@@ -119,8 +119,8 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     discountFree: Color(0xFF81C784), // green.shade300
     discountPercent: Color(0xFFFFD54F), // amber.shade300
     discountOther: Color(0xFF4FC3F7), // lightBlue.shade300
-    seeders: Color(0xFF81C784),
-    leechers: Color(0xFFE57373),
+    seeders: Color(0xff85e991),
+    leechers: Color(0xffffa451),
     favorite: Color(0xFFEF5350),
     imdbBadge: Color(0xFFF5C518),
     onImdbBadge: Colors.black,
@@ -177,4 +177,21 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
 extension AppSemanticColorsContext on BuildContext {
   AppSemanticColors get semanticColors =>
       Theme.of(this).extension<AppSemanticColors>() ?? AppSemanticColors.light;
+}
+
+@immutable
+class PigeonPalette extends ThemeExtension<PigeonPalette> {
+  const PigeonPalette({this.blue = false});
+  static const ink = Color(0xff101e46);
+  static const gold = Color(0xffffd338);
+  static const orange = Color(0xffff9626);
+  final bool blue;
+
+  @override
+  PigeonPalette copyWith({bool? blue}) =>
+      PigeonPalette(blue: blue ?? this.blue);
+
+  @override
+  PigeonPalette lerp(PigeonPalette? other, double t) =>
+      t < .5 || other == null ? this : other;
 }

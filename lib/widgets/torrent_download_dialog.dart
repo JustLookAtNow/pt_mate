@@ -516,10 +516,6 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
           const SizedBox(height: 8),
           DropdownButtonFormField<DownloaderConfig>(
             initialValue: _selectedClient,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
             selectedItemBuilder: (context) {
               return _clients.map((client) {
                 final screenWidth = MediaQuery.of(context).size.width;
@@ -606,11 +602,7 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
           const SizedBox(height: 8),
           DropdownButtonFormField<String?>(
             initialValue: _selectedCategory,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              isDense: true,
-              hintText: '选择分类（可选）',
-            ),
+            decoration: const InputDecoration(hintText: '选择分类（可选）'),
             isExpanded: true,
             menuMaxHeight: (MediaQuery.sizeOf(context).height * 0.45).clamp(
               160.0,
@@ -667,11 +659,7 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
               Expanded(
                 child: TextField(
                   controller: _savePathCtrl,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    hintText: '留空使用默认路径',
-                    isDense: true,
-                  ),
+                  decoration: const InputDecoration(hintText: '留空使用默认路径'),
                 ),
               ),
               if (_paths.isNotEmpty) ...[

@@ -150,7 +150,13 @@ class _SettingsBody extends StatelessWidget {
                           },
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        secondary: const Icon(Icons.cloud_outlined),
+                        title: const Text('蓝天信使'),
+                        subtitle: const Text('浅色模式使用蓝色天空'),
+                        value: themeManager.blueSky,
+                        onChanged: themeManager.setBlueSky,
+                      ),
                     ],
                   );
                 },
@@ -788,7 +794,6 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                       decoration: const InputDecoration(
                         labelText: '颜色值',
                         hintText: '#RRGGBB 或 #AARRGGBB',
-                        border: OutlineInputBorder(),
                       ),
                       onChanged: (v) {
                         final val = v.trim();

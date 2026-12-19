@@ -28,7 +28,7 @@ import 'services/theme/theme_manager.dart';
 import 'services/backup_service.dart';
 import 'services/webdav_service.dart';
 import 'providers/aggregate_search_provider.dart';
-import 'services/site_config_service.dart';
+import 'services/theme/app_tokens.dart';
 import 'services/site_health_refresh_service.dart';
 import 'services/network/cookie_cloud_auto_sync_service.dart';
 import 'services/network/proxy_service.dart';
@@ -40,8 +40,7 @@ import 'services/local_download_service.dart';
 import 'services/downloader/single_download_flow.dart';
 
 import 'pages/server_settings_page.dart';
-import 'widgets/app_accent.dart';
-import 'widgets/app_drawer.dart';
+import 'widgets/pigeon.dart';
 import 'widgets/qb_speed_indicator.dart';
 import 'widgets/batch_progress_card.dart';
 import 'widgets/home_search_dialog.dart';
@@ -1025,10 +1024,6 @@ class _HomePageState extends State<HomePage> {
     return '分类筛选';
   }
 
-  // 站点图标路径缓存：siteId -> asset path
-  final Map<String, String> _logoPathCache = {};
-  final Map<String, Future<String>> _logoPathFutureCache = {};
-
   // 配置版本号跟踪
   int _lastConfigVersion = -1;
 
@@ -1050,122 +1045,6 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _scrollCtrl.addListener(_onScroll);
-  }
-
-  Future<String> _resolveLogoPath(SiteConfig site) async {
-    final cached = _logoPathCache[site.id];
-    if (cached != null && cached.isNotEmpty) return cached;
-
-    String path = 'assets/sites_icon/_default_nexusphp.png';
-    try {
-      final template = await SiteConfigService.getTemplateById(
-        site.templateId,
-        site.siteType,
-      );
-      final logo = template?.logo;
-      if (logo != null && logo.isNotEmpty) {
-        final lower = logo.toLowerCase();
-        path = lower.endsWith('.png')
-            ? logo
-            : (logo.contains('.')
-                  ? '${logo.substring(0, logo.lastIndexOf('.'))}.png'
-                  : logo);
-      }
-    } catch (_) {}
-
-    _logoPathCache[site.id] = path;
-    return path;
-  }
-
-  Future<String> _getLogoPathFuture(SiteConfig site) {
-    final cached = _logoPathCache[site.id];
-    if (cached != null && cached.isNotEmpty) {
-      return SynchronousFuture<String>(cached);
-    }
-
-    return _logoPathFutureCache.putIfAbsent(
-      site.id,
-      () => _resolveLogoPath(site),
-    );
-  }
-
-  Widget _buildHomeSiteLogo(SiteConfig site) {
-    final theme = Theme.of(context);
-    final Color? siteColor = site.siteColor != null
-        ? Color(site.siteColor!)
-        : null;
-
-    final cachedPath = _logoPathCache[site.id];
-    if (cachedPath != null && cachedPath.isNotEmpty) {
-      return Container(
-        width: 28,
-        height: 28,
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest.withValues(
-            alpha: 0.4,
-          ),
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: siteColor ?? theme.colorScheme.outlineVariant,
-            width: 1.0,
-          ),
-        ),
-        child: ClipOval(
-          child: Image.asset(
-            cachedPath,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return Icon(
-                Icons.dns,
-                size: 14,
-                color: theme.colorScheme.onSurfaceVariant,
-              );
-            },
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      width: 28,
-      height: 28,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: siteColor ?? theme.colorScheme.outlineVariant,
-          width: 1.0,
-        ),
-      ),
-      child: FutureBuilder<String>(
-        future: _getLogoPathFuture(site),
-        builder: (context, snapshot) {
-          final path = snapshot.data;
-          if (path == null || path.isEmpty) {
-            return Icon(
-              Icons.dns,
-              size: 14,
-              color: theme.colorScheme.onSurfaceVariant,
-            );
-          }
-          return ClipOval(
-            child: Image.asset(
-              path,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) {
-                return Icon(
-                  Icons.dns,
-                  size: 14,
-                  color: theme.colorScheme.onSurfaceVariant,
-                );
-              },
-            ),
-          );
-        },
-      ),
-    );
   }
 
   @override
@@ -1398,37 +1277,9 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Widget _buildHomeSiteLabel({
-    required String name,
-    required Color foreground,
-    required bool showChevron,
-  }) {
-    final site = _currentSite;
+  Widget _buildHomeToolbar(BuildContext context) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (site != null) ...[
-          _buildHomeSiteLogo(site),
-          const SizedBox(width: 7),
-        ],
-        Flexible(
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(color: foreground, fontWeight: FontWeight.bold),
-          ),
-        ),
-        if (showChevron) Icon(Icons.chevron_right, size: 17, color: foreground),
-      ],
-    );
-  }
-
-  Widget _buildHomeToolbar(BuildContext context, {required bool desktop}) {
-    final colors = Theme.of(context).colorScheme;
-    final site = _currentSite;
-    final searchAndSort = Row(
+      key: const ValueKey('home-feed-toolbar'),
       children: [
         Expanded(
           child: OutlinedButton.icon(
@@ -1438,68 +1289,17 @@ class _HomePageState extends State<HomePage> {
             label: const Text('搜索资源'),
             style: OutlinedButton.styleFrom(
               alignment: Alignment.centerLeft,
-              backgroundColor: colors.surfaceContainerLowest,
-              foregroundColor: colors.onSurfaceVariant,
               minimumSize: const Size(0, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              side: BorderSide(color: colors.outlineVariant),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
             ),
           ),
         ),
-        const SizedBox(width: 8),
-        _buildHomeSortMenu(context, desktop: desktop),
+        const SizedBox(width: 10),
+        _buildHomeSortMenu(context),
       ],
-    );
-
-    if (!desktop) return searchAndSort;
-
-    return DecoratedBox(
-      key: const ValueKey('home-feed-toolbar'),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-        child: Row(
-          children: [
-            if (site != null) ...[
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
-                child: Tooltip(
-                  message: site.name,
-                  child: _buildHomeSiteLabel(
-                    name: site.name,
-                    foreground: colors.onSurface,
-                    showChevron: false,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-            ],
-            OutlinedButton.icon(
-              key: const ValueKey('home-feed-switch-site'),
-              onPressed: _isSelectionMode ? null : _showSiteSelectionDialog,
-              icon: const Icon(Icons.swap_horiz, size: 18),
-              label: const Text('切换站点'),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                foregroundColor: colors.primary,
-                side: BorderSide(color: colors.outlineVariant),
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(child: searchAndSort),
-          ],
-        ),
-      ),
     );
   }
 
-  Widget _buildHomeSortMenu(BuildContext context, {required bool desktop}) {
+  Widget _buildHomeSortMenu(BuildContext context) {
     const options = {
       'none': '默认排序',
       'size': '按大小排序',
@@ -1507,13 +1307,7 @@ class _HomePageState extends State<HomePage> {
       'download': '按下载量排序',
     };
     final isSorted = _sortBy != 'none';
-    final colors = Theme.of(context).colorScheme;
-    final foreground = desktop
-        ? (isSorted ? colors.onPrimaryContainer : colors.onSurfaceVariant)
-        : AppAccentBanner.foreground;
-    final selectedBackground = desktop
-        ? colors.primaryContainer
-        : foreground.withValues(alpha: 0.18);
+    const foreground = PigeonPalette.ink;
     return PopupMenuButton<String>(
       key: const ValueKey('home-feed-sort'),
       onSelected: _onSortSelected,
@@ -1522,17 +1316,35 @@ class _HomePageState extends State<HomePage> {
         height: 44,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: isSorted ? selectedBackground : null,
-          border: Border.all(
-            color: desktop ? colors.outlineVariant : Colors.white54,
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xffffbb50), Color(0xffff861a)],
           ),
-          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: isSorted ? foreground : Colors.white54),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x44b05a00),
+              offset: Offset(0, 3),
+              blurRadius: 6,
+            ),
+          ],
+          borderRadius: BorderRadius.circular(24),
         ),
         child: Row(
           children: [
-            Icon(Icons.sort, color: foreground, size: 19),
+            Icon(
+              isSorted
+                  ? (_sortAscending ? Icons.arrow_upward : Icons.arrow_downward)
+                  : Icons.sort,
+              color: foreground,
+              size: 20,
+            ),
             const SizedBox(width: 6),
-            Text('排序', style: TextStyle(color: foreground)),
+            const Text(
+              '排序',
+              style: TextStyle(color: foreground, fontWeight: FontWeight.w700),
+            ),
           ],
         ),
       ),
@@ -1588,11 +1400,12 @@ class _HomePageState extends State<HomePage> {
         style: TextButton.styleFrom(
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          backgroundColor: colors.primaryContainer,
-          foregroundColor: colors.onPrimaryContainer,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
+          backgroundColor: PigeonPalette.gold,
+          foregroundColor: PigeonPalette.ink,
+          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+          elevation: 2,
+          shadowColor: const Color(0x779f6815),
+          shape: const StadiumBorder(),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1621,6 +1434,7 @@ class _HomePageState extends State<HomePage> {
         },
         icon: Icon(
           _onlyFavorites ? Icons.favorite : Icons.favorite_border,
+          color: const Color(0xffff661a),
           size: 17,
         ),
         label: const Text('收藏'),
@@ -1704,8 +1518,9 @@ class _HomePageState extends State<HomePage> {
     final supportTorrentBrowse = requestSite.features.supportTorrentBrowse;
     final trimmedKeyword = _keywordCtrl.text.trim();
     final requestPageNumber = reset ? 1 : (pageNumber ?? _pageNumber);
-    final onlyFav =
-        requestSite.features.supportCollection && _onlyFavorites ? 1 : null;
+    final onlyFav = requestSite.features.supportCollection && _onlyFavorites
+        ? 1
+        : null;
 
     // 分类筛选与高级搜索是两项独立能力。分类站点即使不支持高级搜索，
     // 也需要把分类模板参数（例如 Jpopsuki 的 filter_cat）传给适配器。
@@ -1858,7 +1673,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// 打开封面画廊查看器，可左右翻页并联动滚动列表。
-  void _openCoverGallery(int listIndex) {
+  void _openCoverGallery(int listIndex, {required int columns}) {
     final items = _filteredItems;
     if (listIndex < 0 || listIndex >= items.length) return;
     if (items[listIndex].cover.isEmpty) return;
@@ -1933,7 +1748,7 @@ class _HomePageState extends State<HomePage> {
             if (position < 0 || position >= indices.length) return;
             final i = indices[position];
             if (i < _filteredItems.length) {
-              _listScroller.scrollToIndex(i);
+              _listScroller.scrollToIndex(i, columns: columns);
             }
           },
           hasMore: () => _hasMore,
@@ -2535,76 +2350,24 @@ class _HomePageState extends State<HomePage> {
   }
 
   PreferredSizeWidget _buildHomeAppBar(BuildContext context) {
-    final desktop = ScreenUtils.isLargeScreen(context);
-    if (_isAggregateMode) {
-      return buildAccentAppBar(
-        context,
-        automaticallyImplyLeading: !desktop,
-        title: const Text('聚合搜索 - PT Mate'),
-        actions: const [QbSpeedIndicator()],
-      );
-    }
-
-    final theme = Theme.of(context);
-    const foreground = AppAccentBanner.foreground;
-    final siteName = _currentSite?.name;
-    return buildAccentAppBar(
-      context,
-      automaticallyImplyLeading: !desktop,
-      leadingWidth: desktop ? null : 44,
-      titleSpacing: desktop ? null : 0,
-      titleTextStyle: theme.textTheme.titleLarge?.copyWith(
-        fontWeight: FontWeight.bold,
-      ),
-      bottom: desktop
+    final width = MediaQuery.sizeOf(context).width;
+    return PigeonHeader(
+      title: _isAggregateMode ? '聚合搜索 - PT Mate' : _currentSite?.name ?? '选择站点',
+      titleKey: const ValueKey('home-feed-switch-site'),
+      onTitleTap: _isAggregateMode || _isSelectionMode
           ? null
-          : PreferredSize(
-              preferredSize: Size.fromHeight(
-                10 +
-                    (theme.materialTapTargetSize == MaterialTapTargetSize.padded
-                        ? kMinInteractiveDimension
-                        : 44),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                child: _buildHomeToolbar(context, desktop: false),
-              ),
-            ),
-      title: desktop
-          ? Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.asset(
-                    'assets/logo/pt_mate_icon_opaque.png',
-                    width: 30,
-                    height: 30,
-                    excludeFromSemantics: true,
-                  ),
-                ),
-                const SizedBox(width: 9),
-                const Flexible(child: Text('PT Mate')),
-              ],
-            )
-          : Tooltip(
-              message: siteName == null ? '切换站点' : '切换站点 · $siteName',
-              child: TextButton(
-                key: const ValueKey('home-feed-switch-site'),
-                onPressed: _isSelectionMode ? null : _showSiteSelectionDialog,
-                style: TextButton.styleFrom(
-                  alignment: Alignment.centerLeft,
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                ),
-                child: _buildHomeSiteLabel(
-                  name: siteName ?? '选择站点',
-                  foreground: foreground,
-                  showChevron: true,
-                ),
-              ),
-            ),
+          : _showSiteSelectionDialog,
+      toolbar: _isAggregateMode ? null : _buildHomeToolbar(context),
+      inline: !_isAggregateMode && width >= 960,
       actions: [
-        QbSpeedIndicator(
-          compact: !desktop && MediaQuery.sizeOf(context).width <= 360,
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: width * (width > 768 ? .31 : .44),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: QbSpeedIndicator(compact: width <= 360),
+          ),
         ),
       ],
     );
@@ -2621,9 +2384,9 @@ class _HomePageState extends State<HomePage> {
           child: _buildHomeFeed(
             context,
             desktop: desktop,
-            showTable:
+            twoColumns:
                 desktop &&
-                constraints.maxWidth >= 860 &&
+                constraints.maxWidth >= 960 &&
                 MediaQuery.textScalerOf(context).scale(14) <= 18,
             showCoverSetting: showCoverSetting,
           ),
@@ -2635,18 +2398,11 @@ class _HomePageState extends State<HomePage> {
   Widget _buildHomeFeed(
     BuildContext context, {
     required bool desktop,
-    required bool showTable,
+    required bool twoColumns,
     required bool showCoverSetting,
   }) {
     return Column(
       children: [
-        if (desktop)
-          Padding(
-            padding: const EdgeInsets.only(
-              top: AppDrawer.fixedSidebarFirstItemTop,
-            ),
-            child: _buildHomeToolbar(context, desktop: true),
-          ),
         if (_currentSite != null)
           ClipRect(
             child: Align(
@@ -2780,7 +2536,47 @@ class _HomePageState extends State<HomePage> {
                         ),
                       );
                     }
-                    final results = RefreshIndicator(
+                    Widget buildItem(int index) {
+                      final item = filteredItems[index];
+                      final isSelected = _selectedItems.contains(item.id);
+                      return MetaData(
+                        metaData: index,
+                        behavior: HitTestBehavior.translucent,
+                        child: TorrentListItem(
+                          torrent: item,
+                          isSelected: isSelected,
+                          isSelectionMode: _isSelectionMode,
+                          currentSite: _currentSite,
+                          showCoverSetting: showCoverSetting,
+                          presentation: TorrentListPresentation.homeCard,
+                          batchOperationType: _batchProgress?.actionType,
+                          batchItemState: _batchItemStateFor(item.id),
+                          batchErrorMessage: _batchItemErrorFor(item.id),
+                          onRetryBatchAction: _buildRetryCallbackForItem(item),
+                          onCoverTap: () => _openCoverGallery(
+                            index,
+                            columns: twoColumns ? 2 : 1,
+                          ),
+                          onTap: () => _isSelectionMode
+                              ? _onToggleSelection(item, index)
+                              : _onTorrentTap(item),
+                          onLongPress: () => _onLongPress(item, index),
+                          onToggleCollection:
+                              _isBatchActionRunning(BatchOperationType.favorite)
+                              ? null
+                              : () => _onToggleCollection(item),
+                          onDownload:
+                              _isBatchActionRunning(BatchOperationType.download)
+                              ? null
+                              : () => _onDownload(item),
+                        ),
+                      );
+                    }
+
+                    final rowCount = twoColumns
+                        ? (filteredItems.length + 1) ~/ 2
+                        : filteredItems.length;
+                    return RefreshIndicator(
                       onRefresh: () => _search(reset: true),
                       child: Listener(
                         onPointerMove: _onPointerMove,
@@ -2792,9 +2588,9 @@ class _HomePageState extends State<HomePage> {
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
                           padding: const EdgeInsets.only(bottom: 16),
-                          itemCount: filteredItems.length + (_hasMore ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (index == filteredItems.length) {
+                          itemCount: rowCount + (_hasMore ? 1 : 0),
+                          itemBuilder: (context, row) {
+                            if (row == rowCount) {
                               return const Padding(
                                 padding: EdgeInsets.all(16.0),
                                 child: Center(
@@ -2808,59 +2604,21 @@ class _HomePageState extends State<HomePage> {
                                 ),
                               );
                             }
-                            final item = filteredItems[index];
-                            final isSelected = _selectedItems.contains(item.id);
-                            return MetaData(
-                              metaData: index,
-                              behavior: HitTestBehavior.translucent,
-                              child: TorrentListItem(
-                                torrent: item,
-                                isSelected: isSelected,
-                                isSelectionMode: _isSelectionMode,
-                                currentSite: _currentSite,
-                                showCoverSetting: showCoverSetting,
-                                presentation: showTable
-                                    ? TorrentListPresentation.homeTable
-                                    : TorrentListPresentation.homeCard,
-                                batchOperationType: _batchProgress?.actionType,
-                                batchItemState: _batchItemStateFor(item.id),
-                                batchErrorMessage: _batchItemErrorFor(item.id),
-                                onRetryBatchAction: _buildRetryCallbackForItem(
-                                  item,
+                            if (!twoColumns) return buildItem(row);
+                            final first = row * 2;
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: buildItem(first)),
+                                Expanded(
+                                  child: first + 1 < filteredItems.length
+                                      ? buildItem(first + 1)
+                                      : const SizedBox.shrink(),
                                 ),
-                                onCoverTap: () => _openCoverGallery(index),
-                                onTap: () => _isSelectionMode
-                                    ? _onToggleSelection(item, index)
-                                    : _onTorrentTap(item),
-                                onLongPress: () => _onLongPress(item, index),
-                                onToggleCollection:
-                                    _isBatchActionRunning(
-                                      BatchOperationType.favorite,
-                                    )
-                                    ? null
-                                    : () => _onToggleCollection(item),
-                                onDownload:
-                                    _isBatchActionRunning(
-                                      BatchOperationType.download,
-                                    )
-                                    ? null
-                                    : () => _onDownload(item),
-                              ),
+                              ],
                             );
                           },
                         ),
-                      ),
-                    );
-                    if (!showTable) return results;
-                    return ClipRRect(
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(14),
-                      ),
-                      child: Column(
-                        children: [
-                          const HomeTorrentTableHeader(),
-                          Expanded(child: results),
-                        ],
                       ),
                     );
                   },

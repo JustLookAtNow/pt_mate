@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -6,11 +7,15 @@ import 'package:pt_mate/utils/notification_helper.dart';
 import '../services/app_update_flow_controller.dart';
 import '../services/update_service.dart';
 import '../utils/url_launcher_helper.dart';
-import '../widgets/app_accent.dart';
-import '../widgets/qb_speed_indicator.dart';
-import '../widgets/responsive_layout.dart';
+import '../utils/screen_utils.dart';
+import '../widgets/pigeon.dart';
 import '../widgets/update_notification_dialog.dart';
 
+const _githubMark = '''
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M12 0a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.7-1.4-1.7-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.8 1.4 3.5 1.1.1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6A4.7 4.7 0 0 1 5.7 8.3c-.1-.3-.5-1.6.1-3.3 0 0 1-.3 3.3 1a12 12 0 0 1 6 0c2.3-1.3 3.3-1 3.3-1 .6 1.7.2 3 .1 3.3a4.7 4.7 0 0 1 1.3 3.2c0 4.7-2.8 5.7-5.5 6 .5.4.9 1.1.9 2.2v3.1c0 .3.2.7.8.6A12 12 0 0 0 12 0Z"/>
+</svg>
+''';
 const _repositoryUrl = 'https://github.com/JustLookAtNow/pt_mate';
 const _releasesUrl = '$_repositoryUrl/releases';
 const _issuesUrl = '$_repositoryUrl/issues';
@@ -51,14 +56,8 @@ class _AboutPageState extends State<AboutPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ResponsiveLayout(
-      currentRoute: '/about',
-      appBar: buildAccentAppBar(
-        context,
-        title: const Text('关于'),
-        actions: const [QbSpeedIndicator()],
-      ),
-      body: _AboutBody(
+    return Scaffold(
+      body: AboutContent(
         version: _version.isEmpty ? '读取中...' : _version,
         onCheckUpdate: _onCheckUpdatePressed,
         onOpenUrl: _openUrl,
@@ -122,8 +121,9 @@ class _AboutPageState extends State<AboutPage> {
   }
 }
 
-class _AboutBody extends StatelessWidget {
-  const _AboutBody({
+class AboutContent extends StatelessWidget {
+  const AboutContent({
+    super.key,
     required this.version,
     required this.onCheckUpdate,
     required this.onOpenUrl,
@@ -137,99 +137,130 @@ class _AboutBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 920),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          children: [
-            _BrandHeader(version: version),
-            const SizedBox(height: 16),
-            _SectionTitle(
-              icon: Icons.system_update_alt_outlined,
-              title: '版本与更新',
-            ),
-            const SizedBox(height: 8),
-            _UpdateCard(
-              version: version,
-              onCheckUpdate: onCheckUpdate,
-              onOpenReleases: () => onOpenUrl(_releasesUrl),
-            ),
-            const SizedBox(height: 16),
-            _SectionTitle(icon: Icons.explore_outlined, title: '快捷入口'),
-            const SizedBox(height: 8),
-            _LinkGrid(onOpenUrl: onOpenUrl),
-            const SizedBox(height: 16),
-            _SectionTitle(icon: Icons.info_outline, title: '开源信息'),
-            const SizedBox(height: 8),
-            _OpenSourceCard(onOpenUrl: onOpenUrl, onCopyVersion: onCopyVersion),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BrandHeader extends StatelessWidget {
-  const _BrandHeader({required this.version});
-
-  final String version;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: AppAccentBanner(
-        tonal: true,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+    final wide = ScreenUtils.isLargeScreen(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? const Color(0xfffff8ee) : const Color(0xff101e46);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        PigeonSky(),
+        SafeArea(
+          child: Column(
             children: [
-              Container(
-                width: 72,
-                height: 72,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: colorScheme.surface.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Image.asset(
-                  'assets/logo/pt_mate_icon_opaque.png',
-                  fit: BoxFit.contain,
+              Align(
+                alignment: Alignment.centerLeft,
+                child: BackButton(
+                  color: ink,
+                  onPressed: () {
+                    final navigator = Navigator.of(context);
+                    if (navigator.canPop()) {
+                      navigator.pop();
+                    } else {
+                      navigator.pushReplacementNamed('/');
+                    }
+                  },
                 ),
               ),
-              const SizedBox(width: 16),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: LayoutBuilder(
+                  builder: (context, bounds) {
+                    return _layout(bounds, wide, ink, dark);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _layout(BoxConstraints bounds, bool wide, Color ink, bool dark) {
+    final width = bounds.maxWidth.clamp(0.0, wide ? 1040.0 : 440.0);
+    final artWidth = wide ? width * .38 : width * .65;
+    final art = SizedBox(
+      width: artWidth,
+      height: artWidth * .92,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: artWidth * (wide ? .30 : .16),
+            top: artWidth * (wide ? .61 : .64),
+            width: artWidth * (wide ? 1.04 : .86),
+            child: Image.asset(
+              'assets/pigeon/trail.webp',
+              excludeFromSemantics: true,
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: -artWidth * .08,
+            width: artWidth * .91,
+            child: Image.asset(
+              'assets/pigeon/bird.webp',
+              excludeFromSemantics: true,
+            ),
+          ),
+        ],
+      ),
+    );
+    final info = SizedBox(
+      width: width * (wide ? .47 : .84),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'PT Mate',
+              style: TextStyle(
+                color: ink,
+                fontSize: width * (wide ? .093 : .145),
+                height: 1.1,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          Text(
+            version,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: wide ? 20 : 17,
+              color: dark ? const Color(0xffbbc4e2) : const Color(0xff495574),
+            ),
+          ),
+          const SizedBox(height: 24),
+          _actions(wide),
+        ],
+      ),
+    );
+    return SingleChildScrollView(
+      padding: EdgeInsets.only(top: artWidth * .06, bottom: 24),
+      child: Center(
+        child: SizedBox(
+          width: width,
+          child: Column(
+            children: [
+              if (wide)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    Text(
-                      'PT Mate（PT伴侣）',
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: colorScheme.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '私有种子站点浏览、搜索与下载管理工具',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Chip(
-                      avatar: const Icon(Icons.verified_outlined, size: 18),
-                      label: Text('当前版本 $version'),
-                      visualDensity: VisualDensity.compact,
+                    art,
+                    Padding(
+                      padding: EdgeInsets.only(bottom: artWidth * .12),
+                      child: info,
                     ),
                   ],
-                ),
+                )
+              else ...[
+                art,
+                info,
+                const SizedBox(height: 28),
+              ],
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _details(wide),
               ),
             ],
           ),
@@ -237,86 +268,144 @@ class _BrandHeader extends StatelessWidget {
       ),
     );
   }
-}
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.icon, required this.title});
+  Widget _details(bool wide) {
+    Widget link(IconData icon, String title, String url) => ListTile(
+      leading: Icon(icon, size: 21),
+      title: Text(title),
+      trailing: const Icon(Icons.north_east, size: 16),
+      onTap: () => onOpenUrl(url),
+    );
 
-  final IconData icon;
-  final String title;
+    Widget panel(List<Widget> rows) => Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (final (index, row) in rows.indexed) ...[
+            if (index > 0) const Divider(height: 1, indent: 54, endIndent: 16),
+            row,
+          ],
+        ],
+      ),
+    );
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
+    final updates = panel([
+      const _BetaUpdateTile(),
+      link(Icons.history, '版本发布记录', _releasesUrl),
+      ListTile(
+        leading: const Icon(Icons.copy_outlined, size: 21),
+        title: const Text('复制版本信息'),
+        onTap: onCopyVersion,
+      ),
+      link(Icons.balance_outlined, 'MIT License', _licenseUrl),
+    ]);
+    final help = panel([
+      link(Icons.menu_book_outlined, '使用指南', _userGuideUrl),
+      link(Icons.tune, '网站配置指南', _siteGuideUrl),
+      link(Icons.send_outlined, 'Telegram 群', _telegramUrl),
+      link(Icons.feedback_outlined, '反馈问题', _issuesUrl),
+    ]);
+    return Column(
       children: [
-        Icon(icon, size: 20, color: theme.colorScheme.primary),
-        const SizedBox(width: 8),
-        Text(title, style: theme.textTheme.titleMedium),
+        if (wide)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: updates),
+              const SizedBox(width: 16),
+              Expanded(child: help),
+            ],
+          )
+        else ...[
+          updates,
+          const SizedBox(height: 16),
+          help,
+        ],
+        const SizedBox(height: 12),
+        TextButton(
+          onPressed: () => onOpenUrl(_repositoryUrl),
+          child: const Text('PT Mate  ·  JustLookAtNow'),
+        ),
       ],
     );
   }
-}
 
-class _UpdateCard extends StatelessWidget {
-  const _UpdateCard({
-    required this.version,
-    required this.onCheckUpdate,
-    required this.onOpenReleases,
-  });
-
-  final String version;
-  final VoidCallback onCheckUpdate;
-  final VoidCallback onOpenReleases;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final useVerticalActions = constraints.maxWidth < 520;
-            final actions = [
-              FilledButton.icon(
-                onPressed: onCheckUpdate,
-                icon: const Icon(Icons.system_update),
-                label: const Text('检查更新'),
-              ),
-              OutlinedButton.icon(
-                onPressed: onOpenReleases,
-                icon: const Icon(Icons.open_in_new),
-                label: const Text('查看 Releases'),
-              ),
-            ];
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.new_releases_outlined),
-                  title: const Text('应用更新'),
-                  subtitle: Text('当前安装版本：$version'),
+  Widget _actions(bool wide) {
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final horizontal =
+            wide &&
+            bounds.maxWidth >= 340 &&
+            MediaQuery.textScalerOf(context).scale(16) <= 19;
+        final width = horizontal
+            ? (bounds.maxWidth - 16) / 2
+            : bounds.maxWidth.clamp(0.0, 280.0);
+        final size = Size(width, wide ? 64 : 60);
+        return Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 16,
+          runSpacing: 16,
+          children: [
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                minimumSize: size,
+                maximumSize: Size(width, double.infinity),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
                 ),
-                const _BetaUpdateTile(),
-                const SizedBox(height: 8),
-                if (useVerticalActions)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      actions[0],
-                      const SizedBox(height: 8),
-                      actions[1],
-                    ],
-                  )
-                else
-                  Wrap(spacing: 12, runSpacing: 8, children: actions),
-              ],
-            );
-          },
-        ),
-      ),
+              ),
+              onPressed: onCheckUpdate,
+              icon: const Icon(Icons.sync, size: 26),
+              label: const Text(
+                '检查更新',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                minimumSize: size,
+                maximumSize: Size(width, double.infinity),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+              ),
+              onPressed: () => onOpenUrl(_repositoryUrl),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SvgPicture.string(
+                    _githubMark,
+                    width: 24,
+                    height: 24,
+                    colorFilter: ColorFilter.mode(
+                      Theme.of(context).colorScheme.onSurface,
+                      BlendMode.srcIn,
+                    ),
+                  ),
+
+                  const SizedBox(width: 6),
+                  const Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'GitHub',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.north_east, size: 16),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -356,195 +445,11 @@ class _BetaUpdateTileState extends State<_BetaUpdateTile> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: SizedBox(
-          height: 24,
-          width: 24,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-        title: Text('尝鲜（接收 Beta 版本更新）'),
-        subtitle: Text('正在加载当前设置…'),
-      );
-    }
-
     return SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      secondary: const Icon(Icons.new_releases),
-      title: const Text('尝鲜（接收 Beta 版本更新）'),
-      subtitle: const Text('默认仅接收稳定版本；开启后可接收 Beta/RC 等预发布版本更新'),
+      secondary: const Icon(Icons.science_outlined, size: 21),
+      title: const Text('接收 Beta / RC 更新'),
       value: _enabled,
-      onChanged: _set,
+      onChanged: _loading ? null : _set,
     );
   }
-}
-
-class _LinkGrid extends StatelessWidget {
-  const _LinkGrid({required this.onOpenUrl});
-
-  final ValueChanged<String> onOpenUrl;
-
-  @override
-  Widget build(BuildContext context) {
-    final links = [
-      _LinkAction(
-        icon: Icons.code,
-        title: 'GitHub 仓库',
-        subtitle: '查看源码与发布记录',
-        url: _repositoryUrl,
-      ),
-      _LinkAction(
-        icon: Icons.forum_outlined,
-        title: 'Telegram 群',
-        subtitle: '加入官方交流群',
-        url: _telegramUrl,
-      ),
-      _LinkAction(
-        icon: Icons.menu_book_outlined,
-        title: '使用指南',
-        subtitle: '查看功能说明',
-        url: _userGuideUrl,
-      ),
-      _LinkAction(
-        icon: Icons.tune_outlined,
-        title: '网站配置指南',
-        subtitle: '了解站点适配配置',
-        url: _siteGuideUrl,
-      ),
-      _LinkAction(
-        icon: Icons.bug_report_outlined,
-        title: '反馈问题',
-        subtitle: '提交 Issue 或建议',
-        url: _issuesUrl,
-      ),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 720 ? 2 : 1;
-        final itemWidth = (constraints.maxWidth - (columns - 1) * 12) / columns;
-        return Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            for (final link in links)
-              SizedBox(
-                width: itemWidth,
-                child: _ActionTile(
-                  icon: link.icon,
-                  title: link.title,
-                  subtitle: link.subtitle,
-                  onTap: () => onOpenUrl(link.url),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _OpenSourceCard extends StatelessWidget {
-  const _OpenSourceCard({required this.onOpenUrl, required this.onCopyVersion});
-
-  final ValueChanged<String> onOpenUrl;
-  final VoidCallback onCopyVersion;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Column(
-        children: [
-          _PlainActionTile(
-            icon: Icons.balance_outlined,
-            title: 'MIT License',
-            subtitle: '查看开源许可证',
-            onTap: () => onOpenUrl(_licenseUrl),
-          ),
-          const Divider(height: 1),
-          _PlainActionTile(
-            icon: Icons.person_outline,
-            title: 'JustLookAtNow',
-            subtitle: _repositoryUrl,
-            onTap: () => onOpenUrl(_repositoryUrl),
-          ),
-          const Divider(height: 1),
-          _PlainActionTile(
-            icon: Icons.copy_outlined,
-            title: '复制版本信息',
-            subtitle: '反馈问题时可一并粘贴',
-            onTap: onCopyVersion,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlainActionTile extends StatelessWidget {
-  const _PlainActionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      leading: Icon(icon),
-      title: Text(title),
-      subtitle: Text(subtitle),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: onTap,
-    );
-  }
-}
-
-class _ActionTile extends StatelessWidget {
-  const _ActionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: ListTile(
-        leading: Icon(icon),
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
-      ),
-    );
-  }
-}
-
-class _LinkAction {
-  const _LinkAction({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.url,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String url;
 }

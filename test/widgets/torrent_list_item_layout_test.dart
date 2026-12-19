@@ -28,6 +28,8 @@ void main() {
   Widget createWidgetUnderTest({
     required double width,
     required TorrentItem torrent,
+    bool homeCard = false,
+    bool showCover = false,
     bool isAggregateMode = false,
     String? siteName,
     List<SiteConfig> siteConfigs = const [],
@@ -51,7 +53,10 @@ void main() {
                 torrent: torrent,
                 isSelected: false,
                 isSelectionMode: false,
-                showCoverSetting: false,
+                presentation: homeCard
+                    ? TorrentListPresentation.homeCard
+                    : TorrentListPresentation.standard,
+                showCoverSetting: showCover,
                 isAggregateMode: isAggregateMode,
                 siteName: siteName,
               ),
@@ -62,11 +67,14 @@ void main() {
     );
   }
 
-  TorrentItem createDiscountTorrent({DateTime? discountEndTime}) {
+  TorrentItem createDiscountTorrent({
+    DateTime? discountEndTime,
+    String description = '',
+  }) {
     return TorrentItem(
       id: 'discount-test',
       name: 'Discount Test Torrent',
-      smallDescr: '',
+      smallDescr: description,
       sizeBytes: 1024,
       seeders: 1,
       leechers: 0,
@@ -83,6 +91,48 @@ void main() {
       imdbRating: '0',
       tags: const [],
     );
+  }
+
+  for (final width in [350.0, 460.0, 600.0]) {
+    testWidgets('home card layout at $width dp', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width == 350 ? 374 : 1200, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final torrent = createDiscountTorrent(description: '高清剧集' * 20);
+      for (final showCover in [true, false]) {
+        await tester.pumpWidget(
+          createWidgetUnderTest(
+            width: width,
+            torrent: torrent,
+            homeCard: true,
+            showCover: showCover,
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        final title = find.text(torrent.name);
+        expect(tester.widget<Text>(title).maxLines, 2);
+        expect(tester.widget<Text>(find.text(torrent.smallDescr)).maxLines, 2);
+        expect(
+          tester.getTopLeft(find.text('FREE')).dy,
+          lessThan(tester.getTopLeft(title).dy),
+        );
+        if (showCover) {
+          expect(
+            tester.getTopRight(find.byType(TorrentCover)).dx,
+            lessThan(tester.getTopLeft(title).dx),
+          );
+        } else {
+          expect(find.byType(TorrentCover), findsNothing);
+        }
+        if (width > 350) {
+          expect(
+            tester.getCenter(find.byTooltip('收藏')).dy,
+            lessThan(tester.getCenter(find.byTooltip('下载')).dy),
+          );
+        }
+      }
+    });
   }
 
   testWidgets('discount badge formats remaining hours and minutes', (

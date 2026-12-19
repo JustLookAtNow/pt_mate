@@ -1,3 +1,5 @@
+import 'pigeon_search_field.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -322,22 +324,11 @@ class _HomeSearchDialogState extends State<HomeSearchDialog> {
             const SizedBox(height: 24),
             Text('搜索关键词', style: theme.textTheme.titleSmall),
             const SizedBox(height: 10),
-            TextField(
-              key: const ValueKey('search-keyword-field'),
+            PigeonSearchField(
+              fieldKey: const ValueKey('search-keyword-field'),
               controller: _keywordController,
-              textInputAction: TextInputAction.search,
-              onTapOutside: (_) => FocusScope.of(context).unfocus(),
+              hint: '输入关键词（可选）',
               onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                hintText: '输入关键词（可选）',
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 18,
-                ),
-              ),
             ),
           ],
         ),

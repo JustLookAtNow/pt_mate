@@ -306,7 +306,6 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
               decoration: const InputDecoration(
                 labelText: '服务器地址',
                 hintText: 'https://cookiecloud.example.com',
-                border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.dns_outlined),
               ),
               validator: (value) =>
@@ -317,7 +316,6 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
               controller: _uuidController,
               decoration: const InputDecoration(
                 labelText: 'UUID',
-                border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.badge_outlined),
               ),
               validator: (value) =>
@@ -329,7 +327,6 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
               obscureText: !_showPassword,
               decoration: InputDecoration(
                 labelText: '密码',
-                border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
                   tooltip: _showPassword ? '隐藏密码' : '显示密码',

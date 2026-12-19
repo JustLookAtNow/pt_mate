@@ -169,6 +169,7 @@ void main() {
         matching: find.byType(Scrollable),
       ),
     );
+    await tester.pumpAndSettle();
     await tester.tap(title);
     await tester.pumpAndSettle();
     final chip = find.widgetWithText(FilterChip, '4K');
@@ -216,6 +217,7 @@ void main() {
   testWidgets('自动站点标签总开关默认关闭，保存后重建设置页仍开启', (tester) async {
     await pumpSettings(tester);
     await tester.ensureVisible(siteTagSwitch());
+    await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(siteTagSwitch()).value, isFalse);
     await tester.tap(siteTagSwitch());
     await tester.pumpAndSettle();
@@ -225,12 +227,14 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await pumpSettings(tester);
     await tester.ensureVisible(siteTagSwitch());
+    await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(siteTagSwitch()).value, isTrue);
   });
 
   testWidgets('自动站点标签保存失败时保持开关原值并显示错误', (tester) async {
     await pumpSettings(tester, settingsStorage: _FailingSiteTagStorage());
     await tester.ensureVisible(siteTagSwitch());
+    await tester.pumpAndSettle();
     await tester.tap(siteTagSwitch());
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(siteTagSwitch()).value, isFalse);

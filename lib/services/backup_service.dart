@@ -149,6 +149,7 @@ class BackupService {
 
     // 收集用户偏好设置
     data['userPreferences'] = {
+      'blueSky': await _storageService.loadBlueSky(),
       'themeMode': await _storageService.loadThemeMode(),
       'dynamicColor': await _storageService.loadUseDynamicColor(),
       'seedColor': await _storageService.loadSeedColor(),
@@ -510,6 +511,7 @@ class BackupService {
         if (value != null) snapshot[destination] = value;
       }
 
+      copyIfPresent('blueSky', 'blueSky');
       copyIfPresent('themeMode', 'themeMode');
       copyIfPresent('dynamicColor', 'dynamicColor');
       copyIfPresent('seedColor', 'seedColor');

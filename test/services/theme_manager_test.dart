@@ -8,6 +8,24 @@ import 'package:pt_mate/services/theme/theme_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('浅色天空选择持久化，月夜保持深色', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = StorageService.instance;
+    storage.resetForTest();
+    addTearDown(storage.resetForTest);
+    final manager = ThemeManager(storage);
+    addTearDown(manager.dispose);
+    await tester.pumpAndSettle();
+    expect(manager.lightTheme.scaffoldBackgroundColor, const Color(0xfffff6e9));
+    await manager.setBlueSky(true);
+    expect(manager.lightTheme.scaffoldBackgroundColor, const Color(0xffeaf7ff));
+    expect(manager.darkTheme.scaffoldBackgroundColor, const Color(0xff0d1230));
+    final restored = ThemeManager(storage);
+    addTearDown(restored.dispose);
+    await tester.pumpAndSettle();
+    expect(restored.blueSky, isTrue);
+  });
+
   testWidgets('uses the device palette for both Material themes', (
     tester,
   ) async {

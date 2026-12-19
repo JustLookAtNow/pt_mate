@@ -1,3 +1,5 @@
+import 'pigeon_search_field.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -309,37 +311,13 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
   Widget _buildToolbar() {
     final colors = Theme.of(context).colorScheme;
     final surface = colors.surfaceContainerLowest;
-    final fill = siteTint(surface, colors.primary, 0.06);
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(11),
-      borderSide: BorderSide(color: colors.outlineVariant),
-    );
     return Row(
       children: [
         Expanded(
-          child: TextField(
+          child: PigeonSearchField(
             controller: _searchController,
-            onTapOutside: (_) => FocusScope.of(context).unfocus(),
+            hint: '搜索站点名称或网址',
             onChanged: _filterSites,
-            style: Theme.of(context).textTheme.bodyMedium,
-            decoration: InputDecoration(
-              hintText: '搜索站点名称或网址',
-              prefixIcon: Icon(Icons.search, size: 19, color: colors.primary),
-              prefixIconConstraints: const BoxConstraints(minWidth: 38),
-              filled: true,
-              fillColor: fill,
-              isDense: true,
-              border: border,
-              enabledBorder: border.copyWith(
-                borderSide: BorderSide(
-                  color: colors.outlineVariant.withValues(alpha: 0.55),
-                ),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 13,
-              ),
-            ),
           ),
         ),
         const SizedBox(width: 9),

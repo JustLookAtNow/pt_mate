@@ -20,7 +20,9 @@ import '../services/downloader/downloader_service.dart';
 import '../services/downloader/downloader_models.dart';
 import '../services/local_download_service.dart';
 import '../services/downloader/single_download_flow.dart';
-import '../widgets/app_accent.dart';
+import '../utils/format.dart';
+import '../widgets/pigeon.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/torrent_download_dialog.dart';
 import '../widgets/cached_network_image.dart';
 import '../widgets/full_screen_image_viewer.dart';
@@ -443,6 +445,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
   String? _error;
   dynamic _detail;
   bool _showImages = false;
+  bool _showCover = false;
   final List<String> _imageUrls = [];
   late bool _isCollected; // 分离收藏状态为独立变量
 
@@ -496,9 +499,11 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
   Future<void> _loadAutoLoadImagesSetting() async {
     final storage = Provider.of<StorageService>(context, listen: false);
     final autoLoad = await storage.loadAutoLoadImages();
+    final showCover = await storage.loadShowCoverImages();
     if (mounted) {
       setState(() {
         _showImages = autoLoad;
+        _showCover = showCover;
       });
     }
   }
@@ -2142,15 +2147,14 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
   Widget _buildCommentsCard() {
     return Card(
       key: _commentsKey,
+      margin: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.all(4),
+            padding: const EdgeInsets.all(12),
             child: Row(
               children: [
-                const Icon(Icons.comment, color: Colors.green),
-                const SizedBox(width: 8),
                 Text(
                   '用户评论 (${_comments?.total ?? widget.torrentItem.comments})',
                   style: const TextStyle(
@@ -2164,6 +2168,316 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
           const Divider(height: 1),
           _buildCommentsSection(),
         ],
+      ),
+    );
+  }
+
+  bool get _hasCover =>
+      _showCover &&
+      widget.siteFeatures.showCover &&
+      widget.torrentItem.cover.isNotEmpty;
+
+  Widget _poster() => ClipRRect(
+    borderRadius: BorderRadius.circular(12),
+    child: AspectRatio(
+      aspectRatio: 0.7,
+      child: CachedNetworkImage(
+        imageUrl: widget.torrentItem.cover,
+        siteConfig: widget.siteConfig,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) =>
+            const Center(child: Icon(Icons.broken_image_outlined)),
+      ),
+    ),
+  );
+
+  Widget _summary(bool wide) {
+    final item = widget.torrentItem;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    Widget badge(String label, Color color) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        child: Text(
+          label,
+          style: const TextStyle(
+            color: Color(0xff101e46),
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+    Widget stat(IconData icon, String value, [Color? color]) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: wide ? 20 : 16, color: color),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: wide ? 14 : 12,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          item.name,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: wide ? 24 : 17,
+            height: 1.25,
+          ),
+        ),
+        if (item.smallDescr.trim().isNotEmpty && item.smallDescr != item.name)
+          Text(item.smallDescr, maxLines: 2, overflow: TextOverflow.ellipsis),
+        if (item.discount != DiscountType.normal || item.tags.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 5,
+            runSpacing: 4,
+            children: [
+              if (item.discount != DiscountType.normal)
+                badge(item.discount.displayText, const Color(0xffb7f39b)),
+              for (final tag in item.tags)
+                badge(
+                  tag.content,
+                  tag == TagType.fourK
+                      ? const Color(0xffffd338)
+                      : Color.lerp(tag.color, Colors.white, .55)!,
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: wide ? 28 : 12,
+          runSpacing: 6,
+          children: [
+            stat(
+              Icons.arrow_upward,
+              '做种 ${item.seeders}',
+              dark ? const Color(0xff85e991) : const Color(0xff238335),
+            ),
+            stat(
+              Icons.arrow_downward,
+              '下载 ${item.leechers}',
+              dark ? const Color(0xffffa451) : const Color(0xffbb5000),
+            ),
+            stat(
+              Icons.storage_rounded,
+              Formatters.dataFromBytes(item.sizeBytes),
+            ),
+            if (widget.siteFeatures.supportCommentDetail || item.comments > 0)
+              stat(
+                Icons.chat_bubble_outline,
+                '评论 ${_comments?.total ?? item.comments}',
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _actions(bool wide) {
+    final features = widget.siteFeatures;
+    final padding = const EdgeInsets.symmetric(horizontal: 4);
+    final buttons = [
+      if (features.supportDownload)
+        FilledButton.icon(
+          style: FilledButton.styleFrom(padding: padding),
+          onPressed: _onDownload,
+          icon: const Icon(Icons.download_outlined, size: 19),
+          label: const Text('下载'),
+        ),
+      if (features.supportCollection)
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(padding: padding),
+          onPressed: _onToggleCollection,
+          icon: Icon(
+            _isCollected ? Icons.favorite : Icons.favorite_border,
+            color: const Color(0xffff861a),
+            size: 19,
+          ),
+          label: Text(_isCollected ? '取消收藏' : '收藏'),
+        ),
+      if (features.supportCommentDetail)
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(padding: padding),
+          onPressed: _openComments,
+          icon: const Icon(Icons.chat_bubble_outline, size: 18),
+          label: const Text('评论'),
+        ),
+    ];
+    if (buttons.isEmpty) return const SizedBox.shrink();
+    if (wide) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: buttons,
+      );
+    }
+    return Row(
+      spacing: 8,
+      children: [for (final button in buttons) Expanded(child: button)],
+    );
+  }
+
+  Widget _description() {
+    final html = _detail?.descrHtml;
+    final hasHtml = html != null && html.isNotEmpty;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    '影片简介',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                if (!hasHtml && !_showImages)
+                  TextButton.icon(
+                    onPressed: () => setState(() => _showImages = true),
+                    icon: const Icon(Icons.image),
+                    label: const Text('显示图片'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (hasHtml)
+              buildHtmlContent(html)
+            else
+              buildBBCodeContent(_detail!.descr.toString()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _body() {
+    final wide = ScreenUtils.isLargeScreen(context);
+    final web =
+        !_loading &&
+        _error == null &&
+        !_hasInlineDetailContent &&
+        _detail?.webviewUrl != null;
+    final gap = wide ? 16.0 : 8.0;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: gap,
+      children: [
+        if (wide)
+          _summary(true)
+        else
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                spacing: 10,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_hasCover) ...[
+                        Flexible(flex: 2, child: _poster()),
+                        const SizedBox(width: 12),
+                      ],
+                      Expanded(flex: 3, child: _summary(false)),
+                    ],
+                  ),
+                  _actions(false),
+                ],
+              ),
+            ),
+          ),
+        if (_loading)
+          const Center(child: CircularProgressIndicator())
+        else if (_error != null) ...[
+          Text('加载失败: $_error', textAlign: TextAlign.center),
+          Center(
+            child: FilledButton(
+              onPressed: _loadDetail,
+              child: const Text('重试'),
+            ),
+          ),
+        ] else if (_hasInlineDetailContent) ...[
+          _description(),
+          if (_shouldShowInlineCommentsSection) _buildCommentsCard(),
+        ] else if (!web)
+          const Center(child: Text('暂无详情')),
+      ],
+    );
+    final main = web
+        ? LayoutBuilder(
+            builder: (context, constraints) => Column(
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: constraints.maxHeight * .4,
+                  ),
+                  child: SingleChildScrollView(child: content),
+                ),
+                Expanded(child: buildWebViewContent(_detail!.webviewUrl!)),
+              ],
+            ),
+          )
+        : SingleChildScrollView(child: content);
+    final sidebar =
+        wide &&
+        (_hasCover ||
+            widget.siteFeatures.supportDownload ||
+            widget.siteFeatures.supportCollection ||
+            widget.siteFeatures.supportCommentDetail);
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: wide ? 24 : 12,
+          vertical: gap,
+        ),
+        child: sidebar
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: gap,
+                children: [
+                  SizedBox(
+                    width: 212,
+                    child: SingleChildScrollView(
+                      child: Card(
+                        margin: EdgeInsets.zero,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            spacing: 12,
+                            children: [
+                              if (_hasCover) _poster(),
+                              _actions(true),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(child: main),
+                ],
+              )
+            : main,
       ),
     );
   }
@@ -2191,284 +2505,29 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
           Navigator.of(context).pop();
         }
       },
-      child: Scaffold(
-        appBar: buildAccentAppBar(
-          context,
-          title: Builder(
-            builder: (context) {
-              final isLargeScreen = ScreenUtils.isLargeScreen(context);
-              final maxLines = isLargeScreen ? 1 : 2;
-              return Text(
-                widget.torrentItem.name,
-                maxLines: maxLines,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 16, height: 1.35),
-                strutStyle: const StrutStyle(
-                  forceStrutHeight: true,
-                  height: 1.35,
-                  leading: 0.15,
+      child: ResponsiveLayout(
+        subpage: true,
+        currentRoute: '/',
+        appBar: PigeonHeader(
+          title: '种子详情',
+          leading: const BackButton(),
+          actions: [
+            if (_hasInlineDetailContent && _detail?.webviewUrl != null)
+              IconButton(
+                tooltip: '在浏览器中打开',
+                icon: const Icon(Icons.open_in_browser),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: PigeonHeader(title: widget.torrentItem.name),
+                      body: buildWebViewContent(_detail!.webviewUrl!),
+                    ),
+                  ),
                 ),
-              );
-            },
-          ),
-          toolbarHeight: ScreenUtils.isLargeScreen(context)
-              ? kToolbarHeight
-              : 72,
+              ),
+          ],
         ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _error != null
-            ? Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.error, size: 64, color: Colors.red),
-                    const SizedBox(height: 16),
-                    Text('加载失败: $_error'),
-                    const SizedBox(height: 16),
-                    ElevatedButton(
-                      onPressed: _loadDetail,
-                      child: const Text('重试'),
-                    ),
-                  ],
-                ),
-              )
-            : _detail?.descrHtml != null && _detail!.descrHtml!.isNotEmpty
-            ? SingleChildScrollView(
-                padding: const EdgeInsets.all(4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.info, color: Colors.blue),
-                                const SizedBox(width: 8),
-                                const Text(
-                                  '种子详情',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            buildHtmlContent(_detail!.descrHtml!),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (_shouldShowInlineCommentsSection) ...[
-                      const SizedBox(height: 16),
-                      _buildCommentsCard(),
-                    ],
-                    // 底部留白，防止被FAB遮挡
-                    const SizedBox(height: 80),
-                  ],
-                ),
-              )
-            : _detail?.descr != null && _detail!.descr.toString().isNotEmpty
-            ? SingleChildScrollView(
-                padding: const EdgeInsets.all(4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.info, color: Colors.blue),
-                                const SizedBox(width: 8),
-                                const Text(
-                                  '种子详情',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const Spacer(),
-                                if (!_showImages)
-                                  TextButton.icon(
-                                    onPressed: () {
-                                      setState(() {
-                                        _showImages = true;
-                                      });
-                                    },
-                                    icon: const Icon(Icons.image),
-                                    label: const Text('显示图片'),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            buildBBCodeContent(
-                              _detail?.descr?.toString() ?? '暂无描述',
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (_shouldShowInlineCommentsSection) ...[
-                      const SizedBox(height: 16),
-                      _buildCommentsCard(),
-                    ],
-                    // 底部留白，防止被FAB遮挡
-                    const SizedBox(height: 160),
-                  ],
-                ),
-              )
-            : _detail?.webviewUrl != null
-            ? buildWebViewContent(_detail!.webviewUrl!)
-            : const Center(child: Text('暂无详情')),
-        floatingActionButton: Builder(
-          builder: (context) {
-            final isDesktop = ScreenUtils.isLargeScreen(context);
-            return Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                // 在浏览器中打开按钮 - 当原生渲染（HTML或BBCode）且webviewUrl可用时显示
-                if (_detail?.webviewUrl != null &&
-                    ((_detail?.descrHtml != null &&
-                            _detail!.descrHtml!.isNotEmpty) ||
-                        (_detail?.descr != null &&
-                            _detail!.descr.toString().isNotEmpty))) ...[
-                  isDesktop
-                      ? FloatingActionButton.extended(
-                          heroTag: "openBrowser",
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (context) => Scaffold(
-                                  appBar: buildAccentAppBar(
-                                    context,
-                                    title: Text(
-                                      widget.torrentItem.name,
-                                      style: const TextStyle(fontSize: 16),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  body: buildWebViewContent(
-                                    _detail!.webviewUrl!,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                          tooltip: '在浏览器中打开',
-                          icon: const Icon(Icons.open_in_browser),
-                          label: const Text('在浏览器中打开'),
-                        )
-                      : FloatingActionButton(
-                          heroTag: "openBrowser",
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (context) => Scaffold(
-                                  appBar: buildAccentAppBar(
-                                    context,
-                                    title: Text(
-                                      widget.torrentItem.name,
-                                      style: const TextStyle(fontSize: 16),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  body: buildWebViewContent(
-                                    _detail!.webviewUrl!,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                          tooltip: '在浏览器中打开',
-                          child: const Icon(Icons.open_in_browser),
-                        ),
-                  const SizedBox(height: 16),
-                ],
-                // 评论按钮 - 仅在支持评论详情时显示
-                if (widget.siteFeatures.supportCommentDetail) ...[
-                  isDesktop
-                      ? FloatingActionButton.extended(
-                          heroTag: "comment",
-                          onPressed: _openComments,
-                          tooltip: '评论',
-                          icon: const Icon(Icons.comment),
-                          label: const Text('评论'),
-                        )
-                      : FloatingActionButton(
-                          heroTag: "comment",
-                          onPressed: _openComments,
-                          tooltip: '评论',
-                          child: const Icon(Icons.comment),
-                        ),
-                  const SizedBox(height: 16),
-                ],
-                // 收藏按钮
-                if (widget.siteFeatures.supportCollection) ...[
-                  isDesktop
-                      ? FloatingActionButton.extended(
-                          heroTag: "favorite",
-                          onPressed: _onToggleCollection,
-                          backgroundColor: _isCollected ? Colors.red : null,
-                          tooltip: _isCollected ? '取消收藏' : '收藏',
-                          icon: Icon(
-                            _isCollected
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            color: _isCollected ? Colors.white : null,
-                          ),
-                          label: Text(
-                            _isCollected ? '取消收藏' : '收藏',
-                            style: TextStyle(
-                              color: _isCollected ? Colors.white : null,
-                            ),
-                          ),
-                        )
-                      : FloatingActionButton(
-                          heroTag: "favorite",
-                          onPressed: _onToggleCollection,
-                          backgroundColor: _isCollected ? Colors.red : null,
-                          tooltip: _isCollected ? '取消收藏' : '收藏',
-                          child: Icon(
-                            _isCollected
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            color: _isCollected ? Colors.white : null,
-                          ),
-                        ),
-                  const SizedBox(height: 16),
-                ],
-                // 下载按钮
-                isDesktop
-                    ? FloatingActionButton.extended(
-                        heroTag: "download",
-                        onPressed: _onDownload,
-                        tooltip: '下载',
-                        icon: const Icon(Icons.download_outlined),
-                        label: const Text('下载'),
-                      )
-                    : FloatingActionButton(
-                        heroTag: "download",
-                        onPressed: _onDownload,
-                        tooltip: '下载',
-                        child: const Icon(Icons.download_outlined),
-                      ),
-              ],
-            );
-          },
-        ),
+        body: _body(),
       ),
     );
   }

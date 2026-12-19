@@ -362,10 +362,7 @@ class _PasswordPromptDialogState extends State<PasswordPromptDialog> {
       content: TextField(
         controller: _pwdCtrl,
         obscureText: true,
-        decoration: const InputDecoration(
-          labelText: '密码',
-          border: OutlineInputBorder(),
-        ),
+        decoration: const InputDecoration(labelText: '密码'),
       ),
       actions: [
         TextButton(
@@ -622,19 +619,13 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
                   children: [
                     TextField(
                       controller: _nameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: '名称',
-                        border: OutlineInputBorder(),
-                      ),
+                      decoration: const InputDecoration(labelText: '名称'),
                     ),
                     const SizedBox(height: 16),
                     // 下载器类型选择
                     DropdownButtonFormField<DownloaderType>(
                       initialValue: _selectedType,
-                      decoration: const InputDecoration(
-                        labelText: '下载器类型',
-                        border: OutlineInputBorder(),
-                      ),
+                      decoration: const InputDecoration(labelText: '下载器类型'),
                       items: DownloaderType.values.map((type) {
                         return DropdownMenuItem<DownloaderType>(
                           value: type,
@@ -665,25 +656,18 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
                       controller: _hostCtrl,
                       decoration: const InputDecoration(
                         labelText: '主机/IP（可含协议）',
-                        border: OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 16),
                     TextField(
                       controller: _portCtrl,
-                      decoration: const InputDecoration(
-                        labelText: '端口',
-                        border: OutlineInputBorder(),
-                      ),
+                      decoration: const InputDecoration(labelText: '端口'),
                       keyboardType: TextInputType.number,
                     ),
                     const SizedBox(height: 16),
                     TextField(
                       controller: _userCtrl,
-                      decoration: const InputDecoration(
-                        labelText: '用户名',
-                        border: OutlineInputBorder(),
-                      ),
+                      decoration: const InputDecoration(labelText: '用户名'),
                     ),
                     const SizedBox(height: 16),
                     TextField(
@@ -691,7 +675,6 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
                       obscureText: true,
                       decoration: const InputDecoration(
                         labelText: '密码（仅用于保存/测试，不会明文入库）',
-                        border: OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 16),

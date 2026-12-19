@@ -56,7 +56,7 @@ Color _onAggregateSiteColor(Color color) {
   return color.computeLuminance() > 0.5 ? Colors.black : Colors.white;
 }
 
-enum TorrentListPresentation { standard, homeCard, homeTable }
+enum TorrentListPresentation { standard, homeCard }
 
 /// 种子列表项组件
 ///
@@ -136,8 +136,7 @@ class TorrentListItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isMobile = !ScreenUtils.isLargeScreen(context);
-    final homeFeed = presentation != TorrentListPresentation.standard;
-    final homeTable = presentation == TorrentListPresentation.homeTable;
+    final homeCard = presentation == TorrentListPresentation.homeCard;
     // 将站点配置的 showCover 与用户全局设置做与运算
     final siteShowCover = currentSite?.features.showCover ?? true;
     final showCover = siteShowCover && (showCoverSetting ?? true);
@@ -154,17 +153,24 @@ class TorrentListItem extends StatelessWidget {
         ? _resolveAggregateSiteColor(context, siteName!)
         : null;
     final colorScheme = Theme.of(context).colorScheme;
+    final dark = colorScheme.brightness == Brightness.dark;
+    final radius = BorderRadius.circular(homeCard ? 16 : 12);
     final cardBorderColor = aggregateSiteColor != null
         ? aggregateSiteColor.withValues(alpha: isSelected ? 0.85 : 0.65)
         : isSelected
         ? colorScheme.primary.withValues(alpha: 0.6)
+        : homeCard
+        ? (dark ? const Color(0xff414c87) : Colors.transparent)
         : colorScheme.outline.withValues(alpha: 0.15);
     final cardBorderWidth = aggregateSiteColor != null && isSelected
         ? 1.5
         : 1.0;
-    final cardColor = homeFeed
+    final cardColor = homeCard && !isSelected
+        ? Theme.of(context).cardTheme.color ??
+              colorScheme.surfaceContainerLowest
+        : homeCard
         ? Color.alphaBlend(
-            colorScheme.primary.withValues(alpha: isSelected ? 0.16 : 0.055),
+            colorScheme.primary.withValues(alpha: 0.16),
             colorScheme.surfaceContainerLowest,
           )
         : isSelected
@@ -173,92 +179,75 @@ class TorrentListItem extends StatelessWidget {
 
     // 构建主要内容
     final mainContent = Container(
-      margin: homeTable
-          ? EdgeInsets.zero
-          : EdgeInsets.symmetric(
-              horizontal: isMobile && homeFeed ? 10 : (isMobile ? 4 : 8),
-              vertical: homeFeed
-                  ? (isMobile ? 2 : 4)
-                  : (isCompactDesktopNoCover ? 2 : 3),
-            ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // 主体卡片内容
-          Container(
-            decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius: homeTable ? null : BorderRadius.circular(12),
-              border: homeTable
-                  ? Border(
-                      bottom: BorderSide(color: colorScheme.outlineVariant),
-                    )
-                  : Border.all(color: cardBorderColor, width: cardBorderWidth),
-            ),
-            child: ClipRRect(
-              borderRadius: homeTable
-                  ? BorderRadius.zero
-                  : BorderRadius.circular(12),
-              child: CustomPaint(
-                painter: homeFeed
-                    ? _TorrentItemTexture(
-                        colorScheme.primary.withValues(
-                          alpha: colorScheme.brightness == Brightness.dark
-                              ? 0.08
-                              : 0.045,
-                        ),
-                      )
-                    : null,
-                child: Stack(
-                  children: [
-                    // 移动端已收藏大红心背景
-                    if (isMobile && !homeFeed && torrent.collection)
-                      Positioned(
-                        right: 10,
-                        bottom: 10,
-                        child: Icon(
-                          Icons.favorite,
-                          color: Colors.red.withValues(alpha: 0.7),
-                          size: 30,
-                        ),
-                      ),
-                    Padding(
-                      padding: homeTable
-                          ? EdgeInsets.zero
-                          : homeFeed
-                          ? const EdgeInsets.all(8)
-                          : EdgeInsets.symmetric(
-                              horizontal: isMobile ? 3 : 4,
-                              vertical: isCompactDesktopNoCover ? 2 : 4,
-                            ),
-                      child: _TorrentListItemRow(
-                        torrent: torrent,
-                        presentation: presentation,
-                        currentSite: currentSite,
-                        isAggregateMode: isAggregateMode,
-                        siteName: siteName,
-                        isMobile: isMobile,
-                        effectiveShowCover: effectiveShowCover,
-                        hasDouban: hasDouban,
-                        hasImdb: hasImdb,
-                        hasAnyRating: hasAnyRating,
-                        desktopSideHeight: desktopSideHeight,
-                        batchOperationType: batchOperationType,
-                        batchItemState: batchItemState,
-                        batchErrorMessage: batchErrorMessage,
-                        onRetryBatchAction: onRetryBatchAction,
-                        onToggleCollection: onToggleCollection,
-                        onDownload: onDownload,
-                        onCoverTap: onCoverTap,
-                        aggregateSiteColor: aggregateSiteColor,
-                      ),
-                    ),
-                  ],
+      margin: EdgeInsets.symmetric(
+        horizontal: isMobile && homeCard ? 12 : (isMobile ? 4 : 8),
+        vertical: homeCard
+            ? (isMobile ? 4 : 8)
+            : (isCompactDesktopNoCover ? 2 : 3),
+      ),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: radius,
+        boxShadow: homeCard && !dark
+            ? [
+                BoxShadow(
+                  color:
+                      Theme.of(context).extension<PigeonPalette>()?.blue == true
+                      ? const Color(0x1a326088)
+                      : const Color(0x1a905322),
+                  offset: const Offset(0, 2),
+                  blurRadius: 8,
+                ),
+              ]
+            : null,
+        border: Border.all(color: cardBorderColor, width: cardBorderWidth),
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          children: [
+            // 移动端已收藏大红心背景
+            if (isMobile && !homeCard && torrent.collection)
+              Positioned(
+                right: 10,
+                bottom: 10,
+                child: Icon(
+                  Icons.favorite,
+                  color: Colors.red.withValues(alpha: 0.7),
+                  size: 30,
                 ),
               ),
+            Padding(
+              padding: homeCard
+                  ? const EdgeInsets.all(8)
+                  : EdgeInsets.symmetric(
+                      horizontal: isMobile ? 3 : 4,
+                      vertical: isCompactDesktopNoCover ? 2 : 4,
+                    ),
+              child: _TorrentListItemRow(
+                torrent: torrent,
+                presentation: presentation,
+                currentSite: currentSite,
+                isAggregateMode: isAggregateMode,
+                siteName: siteName,
+                isMobile: isMobile,
+                effectiveShowCover: effectiveShowCover,
+                hasDouban: hasDouban,
+                hasImdb: hasImdb,
+                hasAnyRating: hasAnyRating,
+                desktopSideHeight: desktopSideHeight,
+                batchOperationType: batchOperationType,
+                batchItemState: batchItemState,
+                batchErrorMessage: batchErrorMessage,
+                onRetryBatchAction: onRetryBatchAction,
+                onToggleCollection: onToggleCollection,
+                onDownload: onDownload,
+                onCoverTap: onCoverTap,
+                aggregateSiteColor: aggregateSiteColor,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
 
@@ -428,102 +417,6 @@ class TorrentListItem extends StatelessWidget {
   }
 }
 
-class _TorrentItemTexture extends CustomPainter {
-  const _TorrentItemTexture(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    for (final (top, bottom) in const [(0.64, 0.42), (0.92, 0.70)]) {
-      final facet = Path()
-        ..moveTo(size.width * top, 0)
-        ..lineTo(size.width, 0)
-        ..lineTo(size.width, size.height)
-        ..lineTo(size.width * bottom, size.height)
-        ..close();
-      canvas.drawPath(facet, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TorrentItemTexture oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-/// Column geometry shared by the wide home feed and its header.
-class HomeTorrentTableHeader extends StatelessWidget {
-  const HomeTorrentTableHeader({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return ColoredBox(
-      color: colors.primaryContainer,
-      child: DefaultTextStyle(
-        style: theme.textTheme.labelMedium!.copyWith(
-          color: colors.onPrimaryContainer,
-        ),
-        child: const Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: _HomeTorrentTableColumns.inset,
-            vertical: 10,
-          ),
-          child: _HomeTorrentTableColumns(
-            resource: Text('资源'),
-            size: Text('大小'),
-            peers: Text('上传 / 下载'),
-            published: Text('发布时间'),
-            activity: SizedBox.shrink(),
-            actions: SizedBox.shrink(),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HomeTorrentTableColumns extends StatelessWidget {
-  static const double inset = 14;
-
-  const _HomeTorrentTableColumns({
-    required this.resource,
-    required this.size,
-    required this.peers,
-    required this.published,
-    required this.activity,
-    required this.actions,
-  });
-
-  final Widget resource;
-  final Widget size;
-  final Widget peers;
-  final Widget published;
-  final Widget activity;
-  final Widget actions;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: resource,
-          ),
-        ),
-        SizedBox(width: 88, child: size),
-        SizedBox(width: 116, child: peers),
-        SizedBox(width: 112, child: published),
-        SizedBox(width: 68, child: activity),
-        SizedBox(width: 82, child: actions),
-      ],
-    );
-  }
-}
-
 class _TorrentListItemRow extends StatelessWidget {
   final TorrentItem torrent;
   final TorrentListPresentation presentation;
@@ -569,7 +462,6 @@ class _TorrentListItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final homeTable = presentation == TorrentListPresentation.homeTable;
     final cover = effectiveShowCover
         ? TorrentCover(
             torrent: torrent,
@@ -598,63 +490,20 @@ class _TorrentListItemRow extends StatelessWidget {
       aggregateSiteColor: aggregateSiteColor,
       presentation: presentation,
     );
-    if (!isMobile && presentation != TorrentListPresentation.standard) {
+    if (!isMobile && presentation == TorrentListPresentation.homeCard) {
       final actions = TorrentActions(
         torrent: torrent,
         currentSite: currentSite,
         onToggleCollection: onToggleCollection,
         onDownload: onDownload,
-        compact: true,
-        horizontal: true,
+        homeCard: true,
       );
-      return Padding(
-        padding: homeTable
-            ? const EdgeInsets.symmetric(
-                horizontal: _HomeTorrentTableColumns.inset,
-                vertical: AppSpacing.sm,
-              )
-            : EdgeInsets.zero,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ?cover,
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(left: AppSpacing.sm),
-                    child: _TagsRatingRow(
-                      torrent: torrent,
-                      homeFeed: true,
-                      alignRatingsRight: true,
-                      bottomSpacing: 4,
-                      ratingBadges: hasAnyRating
-                          ? _RatingBadges(
-                              torrent: torrent,
-                              hasDouban: hasDouban,
-                              hasImdb: hasImdb,
-                              numericOnly: false,
-                              alignment: WrapAlignment.end,
-                            )
-                          : null,
-                    ),
-                  ),
-                  if (homeTable)
-                    _buildHomeTableContent(context, info, actions)
-                  else
-                    Row(
-                      children: [
-                        Expanded(child: info),
-                        const SizedBox(width: AppSpacing.sm),
-                        actions,
-                      ],
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
+      return Row(
+        children: [
+          ?cover,
+          Expanded(child: info),
+          actions,
+        ],
       );
     }
 
@@ -693,36 +542,6 @@ class _TorrentListItemRow extends StatelessWidget {
     );
 
     return isMobile ? row : IntrinsicHeight(child: row);
-  }
-
-  Widget _buildHomeTableContent(
-    BuildContext context,
-    Widget info,
-    Widget actions,
-  ) {
-    final stats = _TorrentStats(torrent, currentSite);
-    return DefaultTextStyle.merge(
-      style: TextStyle(
-        fontSize: AppFontSize.meta,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-      child: _HomeTorrentTableColumns(
-        resource: info,
-        size: Align(alignment: Alignment.centerLeft, child: stats.size),
-        peers: Wrap(
-          spacing: 7,
-          runSpacing: 2,
-          children: [stats.seeders(context), stats.leechers(context)],
-        ),
-        published: stats.published(context),
-        activity: Wrap(
-          spacing: 5,
-          runSpacing: 2,
-          children: [?stats.comments(context), ?stats.history(context)],
-        ),
-        actions: actions,
-      ),
-    );
   }
 }
 
@@ -886,14 +705,13 @@ class TorrentInfo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final batchStatus = _buildBatchStatus(context);
-    final homeFeed = presentation != TorrentListPresentation.standard;
-    final homeTable = presentation == TorrentListPresentation.homeTable;
-    final isCompactDesktopNoCover = !isMobile && !showCover;
+    final homeCard = presentation == TorrentListPresentation.homeCard;
+    final isCompactDesktopNoCover = !isMobile && !showCover && !homeCard;
     final colors = Theme.of(context).colorScheme;
 
     return Padding(
       padding: EdgeInsets.only(
-        left: AppSpacing.sm,
+        left: homeCard && !showCover ? 0 : AppSpacing.sm,
         right: isMobile ? AppSpacing.xs : 0,
         top: isCompactDesktopNoCover ? 0 : 2,
         bottom: isCompactDesktopNoCover ? 0 : 2,
@@ -903,76 +721,77 @@ class TorrentInfo extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!homeFeed || isMobile)
-            _TagsRatingRow(
-              torrent: torrent,
-              homeFeed: homeFeed,
-              bottomSpacing: homeFeed ? 4 : (isCompactDesktopNoCover ? 1 : 2),
-              ratingBadges: !showCover && hasAnyRating
-                  ? _RatingBadges(
-                      torrent: torrent,
-                      hasDouban: hasDouban,
-                      hasImdb: hasImdb,
-                      compact: isMobile,
-                      numericOnly: homeFeed && isMobile,
-                    )
-                  : null,
-            ),
+          _TagsRatingRow(
+            torrent: torrent,
+            homeCard: homeCard,
+            bottomSpacing: homeCard ? 4 : (isCompactDesktopNoCover ? 1 : 2),
+            ratingBadges:
+                (!showCover || (homeCard && !isMobile)) && hasAnyRating
+                ? _RatingBadges(
+                    torrent: torrent,
+                    hasDouban: hasDouban,
+                    hasImdb: hasImdb,
+                    compact: isMobile,
+                    numericOnly: homeCard && isMobile,
+                  )
+                : null,
+          ),
           Tooltip(
             message: torrent.name,
             excludeFromSemantics: true,
             child: Text(
               torrent.name,
-              maxLines: isMobile ? 2 : 1,
+              maxLines: isMobile || homeCard ? 2 : 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: Theme.of(context).textTheme.titleMedium?.color,
+                color: homeCard
+                    ? colors.onSurface
+                    : Theme.of(context).textTheme.titleMedium?.color,
                 fontWeight: FontWeight.bold,
-                fontSize: AppFontSize.title,
+                fontSize: homeCard ? 16 : AppFontSize.title,
                 height: isCompactDesktopNoCover ? 1.15 : 1.2,
               ),
             ),
           ),
-          if (!homeFeed || torrent.smallDescr.isNotEmpty) ...[
+          if (!homeCard || torrent.smallDescr.isNotEmpty) ...[
             SizedBox(height: isCompactDesktopNoCover ? 1 : 2),
             Text(
               torrent.smallDescr,
-              maxLines: isMobile ? 2 : 1,
+              maxLines: isMobile || homeCard ? 2 : 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: AppFontSize.caption,
+                fontSize: homeCard ? 14 : AppFontSize.caption,
+                fontWeight: homeCard ? FontWeight.w400 : null,
                 color: colors.onSurfaceVariant,
                 height: isCompactDesktopNoCover ? 1.15 : 1.2,
               ),
             ),
           ],
-          if (!homeTable) ...[
-            SizedBox(height: isCompactDesktopNoCover ? 2 : 4),
-            _StatsRow(
-              torrent: torrent,
-              currentSite: currentSite,
-              compact: isCompactDesktopNoCover,
-              wrap: homeFeed,
-              trailing:
-                  isAggregateMode &&
-                      siteName != null &&
-                      aggregateSiteColor != null
-                  ? _AggregateSiteChip(
-                      siteName: siteName!,
-                      color: aggregateSiteColor!,
-                    )
-                  : homeFeed && isMobile && torrent.collection
-                  ? Tooltip(
-                      message: '已收藏',
-                      child: Icon(
-                        Icons.favorite,
-                        color: context.semanticColors.favorite,
-                        size: 13,
-                      ),
-                    )
-                  : null,
-            ),
-          ],
+          SizedBox(height: isCompactDesktopNoCover ? 2 : 4),
+          _StatsRow(
+            torrent: torrent,
+            currentSite: currentSite,
+            compact: isCompactDesktopNoCover,
+            wrap: homeCard,
+            trailing:
+                isAggregateMode &&
+                    siteName != null &&
+                    aggregateSiteColor != null
+                ? _AggregateSiteChip(
+                    siteName: siteName!,
+                    color: aggregateSiteColor!,
+                  )
+                : homeCard && isMobile && torrent.collection
+                ? Tooltip(
+                    message: '已收藏',
+                    child: Icon(
+                      Icons.favorite,
+                      color: const Color(0xffff791b),
+                      size: 13,
+                    ),
+                  )
+                : null,
+          ),
           if (batchStatus != null) ...[const SizedBox(height: 4), batchStatus],
         ],
       ),
@@ -1011,15 +830,17 @@ class _TorrentStats {
     );
   }
 
-  Widget published(BuildContext context) {
+  Widget published(BuildContext context, {bool homeCard = false}) {
     return Text(
       Formatters.formatTorrentCreatedDate(torrent.createdDate),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        color: Theme.of(context).colorScheme.primary,
-        fontWeight: FontWeight.w600,
-      ),
+      style: homeCard
+          ? null
+          : TextStyle(
+              color: Theme.of(context).colorScheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
     );
   }
 
@@ -1079,11 +900,12 @@ class _StatsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final stats = _TorrentStats(torrent, currentSite);
     final metaStyle = TextStyle(
-      fontSize: AppFontSize.meta,
+      fontSize: wrap ? 12 : AppFontSize.meta,
+      fontWeight: wrap ? FontWeight.w500 : null,
       color: Theme.of(context).colorScheme.onSurfaceVariant,
       height: compact ? 1.15 : 1.2,
     );
-    final date = stats.published(context);
+    final date = stats.published(context, homeCard: wrap);
     final comments = stats.comments(context);
     final history = stats.history(context);
 
@@ -1154,7 +976,8 @@ class _SizeText extends StatelessWidget {
 class _DiscountBadge extends StatelessWidget {
   final TorrentItem torrent;
 
-  const _DiscountBadge({required this.torrent});
+  final bool homeCard;
+  const _DiscountBadge({required this.torrent, required this.homeCard});
 
   Color _color(AppSemanticColors colors) {
     switch (torrent.discount.colorType) {
@@ -1187,6 +1010,14 @@ class _DiscountBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = _color(context.semanticColors);
+    if (homeCard) {
+      return _HomeBadge(
+        _text(),
+        torrent.discount.colorType == DiscountColorType.green
+            ? const Color(0xff57dc63)
+            : color,
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
@@ -1239,7 +1070,6 @@ class _RatingBadges extends StatelessWidget {
   final bool hasImdb;
   final bool compact;
   final bool numericOnly;
-  final WrapAlignment alignment;
 
   const _RatingBadges({
     required this.torrent,
@@ -1247,7 +1077,6 @@ class _RatingBadges extends StatelessWidget {
     required this.hasImdb,
     this.compact = false,
     required this.numericOnly,
-    this.alignment = WrapAlignment.start,
   });
 
   Widget _buildBadge({
@@ -1284,7 +1113,6 @@ class _RatingBadges extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.semanticColors;
     return Wrap(
-      alignment: alignment,
       spacing: 4,
       runSpacing: 2,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -1339,8 +1167,8 @@ class _TorrentCoverState extends State<TorrentCover> {
   int _reloadKey = 0;
 
   Size get _coverSize {
-    if (widget.presentation != TorrentListPresentation.standard) {
-      final width = widget.isMobile ? 58.0 : 48.0;
+    if (widget.presentation == TorrentListPresentation.homeCard) {
+      final width = widget.isMobile ? 70.0 : 76.0;
       return Size(width, width / _homeCoverAspectRatio);
     }
     return widget.isMobile
@@ -1576,17 +1404,15 @@ class _CoverRatingBadges extends StatelessWidget {
 
 class _TagsRatingRow extends StatelessWidget {
   const _TagsRatingRow({
+    required this.homeCard,
     required this.torrent,
-    required this.homeFeed,
     required this.bottomSpacing,
-    this.alignRatingsRight = false,
     this.ratingBadges,
   });
 
   final TorrentItem torrent;
-  final bool homeFeed;
+  final bool homeCard;
   final double bottomSpacing;
-  final bool alignRatingsRight;
   final Widget? ratingBadges;
 
   @override
@@ -1595,29 +1421,34 @@ class _TagsRatingRow extends StatelessWidget {
       (settings) => settings.visibleTags,
     );
     final tags = <Widget>[
-      if (torrent.isTop) const _TopTagIcon(),
+      if (torrent.isTop) _TopTagIcon(homeCard: homeCard),
       if (torrent.discount != DiscountType.normal)
-        _DiscountBadge(torrent: torrent),
+        _DiscountBadge(torrent: torrent, homeCard: homeCard),
       for (final tag in torrent.tags)
         if (visibleTagNames.contains(tag.name))
-          _TagChip(tag: tag, homeFeed: homeFeed),
+          if (homeCard)
+            _HomeBadge(tag.content, tag.color)
+          else
+            _TagChip(tag: tag),
       for (final label in torrent.catalogLabels)
-        _CatalogLabelChip(label: label),
+        if (homeCard)
+          _HomeBadge(label, const Color(0xff69c7ff))
+        else
+          _CatalogLabelChip(label: label),
     ];
     final ratings = ratingBadges;
     if (tags.isEmpty && ratings == null) return const SizedBox.shrink();
 
-    final wrapBadges = homeFeed && !alignRatingsRight;
-    if (wrapBadges && ratings != null) tags.add(ratings);
+    if (homeCard && ratings != null) tags.add(ratings);
     final tagsWrap = Wrap(
       spacing: 4,
-      runSpacing: homeFeed ? 3 : 2,
+      runSpacing: homeCard ? 3 : 2,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: tags,
     );
     return Padding(
       padding: EdgeInsets.only(bottom: bottomSpacing),
-      child: wrapBadges || ratings == null
+      child: homeCard || ratings == null
           ? tagsWrap
           : Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1640,7 +1471,7 @@ class TorrentActions extends StatelessWidget {
   final VoidCallback? onToggleCollection;
   final VoidCallback? onDownload;
   final bool compact;
-  final bool horizontal;
+  final bool homeCard;
 
   const TorrentActions({
     super.key,
@@ -1649,10 +1480,13 @@ class TorrentActions extends StatelessWidget {
     this.onToggleCollection,
     this.onDownload,
     this.compact = false,
-    this.horizontal = false,
+    this.homeCard = false,
   });
 
   ButtonStyle get _compactIconButtonStyle {
+    if (homeCard) {
+      return IconButton.styleFrom(minimumSize: const Size.square(48));
+    }
     final size = compact ? 32.0 : 36.0;
     return IconButton.styleFrom(
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1672,7 +1506,11 @@ class TorrentActions extends StatelessWidget {
           onPressed: onToggleCollection,
           icon: Icon(
             torrent.collection ? Icons.favorite : Icons.favorite_border,
-            color: torrent.collection ? Colors.red : null,
+            color: homeCard
+                ? const Color(0xffff791b)
+                : torrent.collection
+                ? Colors.red
+                : null,
           ),
           tooltip: torrent.collection ? '取消收藏' : '收藏',
           iconSize: compact ? 18 : 20,
@@ -1682,15 +1520,15 @@ class TorrentActions extends StatelessWidget {
       if (currentSite?.features.supportDownload ?? true)
         IconButton(
           onPressed: onDownload,
-          icon: const Icon(Icons.download_outlined),
+          icon: Icon(
+            Icons.download_outlined,
+            color: homeCard ? const Color(0xffff791b) : null,
+          ),
           tooltip: '下载',
           iconSize: compact ? 18 : 20,
           style: _compactIconButtonStyle,
         ),
     ];
-    if (horizontal) {
-      return Row(mainAxisAlignment: MainAxisAlignment.end, children: buttons);
-    }
     return Column(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: buttons,
@@ -1921,11 +1759,40 @@ class _SwipeableItemState extends State<_SwipeableItem>
   }
 }
 
+class _HomeBadge extends StatelessWidget {
+  const _HomeBadge(this.label, this.color);
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(
+        color: label.toUpperCase() == '4K'
+            ? const Color(0xffffd338)
+            : Color.lerp(Colors.white, color, 0.48),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Color(0xff101e46),
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          height: 1.1,
+        ),
+      ),
+    );
+  }
+}
+
 class _TagChip extends StatelessWidget {
   final TagType tag;
-  final bool homeFeed;
 
-  const _TagChip({required this.tag, required this.homeFeed});
+  const _TagChip({required this.tag});
 
   @override
   Widget build(BuildContext context) {
@@ -1937,10 +1804,8 @@ class _TagChip extends StatelessWidget {
       ),
       child: Text(
         tag.content,
-        style: TextStyle(
-          color: homeFeed && tag.color.computeLuminance() > 0.18
-              ? Colors.black
-              : Colors.white,
+        style: const TextStyle(
+          color: Colors.white,
           fontSize: 10,
           fontWeight: FontWeight.w500,
           height: 1.1,
@@ -1980,7 +1845,8 @@ class _CatalogLabelChip extends StatelessWidget {
 }
 
 class _TopTagIcon extends StatelessWidget {
-  const _TopTagIcon();
+  const _TopTagIcon({required this.homeCard});
+  final bool homeCard;
 
   @override
   Widget build(BuildContext context) {
@@ -1988,8 +1854,10 @@ class _TopTagIcon extends StatelessWidget {
       angle: math.pi / 4,
       child: Icon(
         Icons.push_pin,
-        size: 14,
-        color: Theme.of(context).colorScheme.primary,
+        size: homeCard ? 17 : 14,
+        color: homeCard
+            ? const Color(0xffff791b)
+            : Theme.of(context).colorScheme.primary,
       ),
     );
   }

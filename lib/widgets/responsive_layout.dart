@@ -5,6 +5,8 @@ import '../utils/screen_utils.dart';
 
 class ResponsiveLayout extends StatelessWidget {
   final Widget body;
+  final Widget? bottomNavigationBar;
+  final bool subpage;
   final PreferredSizeWidget? appBar;
   final PreferredSizeWidget? desktopAppBar;
   final String? currentRoute;
@@ -15,6 +17,8 @@ class ResponsiveLayout extends StatelessWidget {
   const ResponsiveLayout({
     super.key,
     required this.body,
+    this.bottomNavigationBar,
+    this.subpage = false,
     this.appBar,
     this.desktopAppBar,
     this.currentRoute,
@@ -33,6 +37,7 @@ class ResponsiveLayout extends StatelessWidget {
         if (isLargeScreen) {
           // 大屏设备：使用固定侧边栏布局
           return Scaffold(
+            bottomNavigationBar: bottomNavigationBar,
             appBar: desktopAppBar ?? _buildAppBarForLargeScreen(),
             floatingActionButton: floatingActionButton,
             floatingActionButtonLocation: floatingActionButtonLocation,
@@ -40,14 +45,16 @@ class ResponsiveLayout extends StatelessWidget {
               top: true,
               bottom: true,
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // 固定侧边栏
                   SizedBox(
-                    width: 240,
+                    width: constraints.maxWidth >= 1120 ? 188 : 166,
                     child: AppDrawer(
                       currentRoute: currentRoute,
                       onSettingsChanged: onSettingsChanged,
                       isFixedSidebar: true,
+                      subpage: subpage,
                     ),
                   ),
                   // 主内容区域
@@ -60,11 +67,14 @@ class ResponsiveLayout extends StatelessWidget {
           // 小屏设备：使用传统的 Drawer 布局
           return Scaffold(
             appBar: appBar,
-            drawer: AppDrawer(
-              currentRoute: currentRoute,
-              onSettingsChanged: onSettingsChanged,
-              isFixedSidebar: false,
-            ),
+            bottomNavigationBar: bottomNavigationBar,
+            drawer: subpage
+                ? null
+                : AppDrawer(
+                    currentRoute: currentRoute,
+                    onSettingsChanged: onSettingsChanged,
+                    isFixedSidebar: false,
+                  ),
             floatingActionButton: floatingActionButton,
             floatingActionButtonLocation: floatingActionButtonLocation,
             body: SafeArea(top: true, bottom: true, child: body),
