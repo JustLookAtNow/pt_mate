@@ -1395,7 +1395,7 @@ class _HomePageState extends State<HomePage> {
       excludeFromSemantics: true,
       child: TextButton(
         key: const ValueKey('home-feed-category'),
-        onPressed: _showSearchDialog,
+        onPressed: () => _showSearchDialog(autofocus: false),
         style: TextButton.styleFrom(
           alignment: Alignment.centerLeft,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -1916,7 +1916,7 @@ class _HomePageState extends State<HomePage> {
     return settings.searchConfigs.where((config) => config.isActive).toList();
   }
 
-  Future<void> _showSearchDialog() async {
+  Future<void> _showSearchDialog({bool autofocus = true}) async {
     if (_openingSearchDialog ||
         (_isAggregateMode && !_aggregateSearchAvailable)) {
       return;
@@ -1929,6 +1929,7 @@ class _HomePageState extends State<HomePage> {
       final result = await showDialog<HomeSearchRequest>(
         context: context,
         builder: (context) => HomeSearchDialog(
+          autofocus: autofocus,
           categories: _categories,
           selectedCategoryIndex: _selectedCategoryIndex,
           keyword: _isAggregateMode

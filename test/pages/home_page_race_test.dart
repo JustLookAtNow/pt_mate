@@ -134,6 +134,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-search-dialog')), findsOneWidget);
     expect(categoryTooltip, findsWidgets);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('手机点搜索框自动聚焦，键盘弹出后仍能输入和提交', (tester) async {
+    final appState = _FakeAppState(_site('site-a', '站点 A'));
+    final search = _FakeHomeSearchExecutor();
+    await _pumpHome(tester, appState, search, width: 320);
+    search.invocations.single.complete(items: [_item('1', '初始资源')]);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('home-feed-search')));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    final field = find.byKey(const ValueKey('search-keyword-field'));
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(of: field, matching: find.byType(EditableText)),
+          )
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
+    addTearDown(tester.view.resetViewInsets);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    final keyboardTop =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio - 300;
+    await tester.enterText(field, '测试关键词');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('清空关键词'));
+    await tester.pumpAndSettle();
+    expect(find.text('测试关键词'), findsNothing);
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(tester.getRect(field).top, greaterThanOrEqualTo(0));
+    expect(tester.getRect(field).bottom, lessThan(keyboardTop));
+    expect(
+      tester
+          .getRect(find.byKey(const ValueKey('home-search-submit-button')))
+          .bottom,
+      lessThanOrEqualTo(keyboardTop),
+    );
   });
 
   testWidgets('桌面首页双列卡片并保留排序与标签包含和排除', (tester) async {
