@@ -453,10 +453,11 @@ class _WebDebugToggleTileState extends State<_WebDebugToggleTile> {
         if (!mounted) return;
         _serviceUrls = WebDebugService.instance.hostUrls;
         setState(() {});
-        NotificationHelper.showInfo(
-          context,
-          ok ? 'Web 调试服务已启动' : 'Web 调试服务启动失败',
-        );
+        if (ok) {
+          NotificationHelper.showSuccess(context, 'Web 调试服务已启动');
+        } else {
+          NotificationHelper.showError(context, 'Web 调试服务启动失败');
+        }
       } catch (e) {
         NotificationHelper.showError(context, '启动失败：$e');
         setState(() {
@@ -490,7 +491,7 @@ class _WebDebugToggleTileState extends State<_WebDebugToggleTile> {
                       (url) => InkWell(
                         onTap: () {
                           Clipboard.setData(ClipboardData(text: url));
-                          NotificationHelper.showInfo(context, '已复制到剪贴板');
+                          NotificationHelper.showSuccess(context, '已复制到剪贴板');
                         },
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),
@@ -1048,7 +1049,7 @@ class _ClearLogsTile extends StatelessWidget {
     try {
       final count = await LogFileService.instance.clearLogs();
       if (!context.mounted) return;
-      NotificationHelper.showInfo(context, '已清理日志文件 $count 个');
+      NotificationHelper.showSuccess(context, '已清理日志文件 $count 个');
     } catch (e) {
       if (!context.mounted) return;
       NotificationHelper.showError(context, '清理失败: $e');

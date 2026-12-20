@@ -5,6 +5,12 @@ import '../services/downloader/downloader_config.dart';
 import '../services/downloader/downloader_service.dart';
 import '../services/local_download_service.dart';
 import '../pages/downloader_settings_page.dart';
+import '../services/theme/app_tokens.dart';
+import '../utils/downloader_utils.dart';
+import '../utils/screen_utils.dart';
+import 'pigeon_dropdown.dart';
+import 'pigeon_notice.dart';
+import 'pigeon_search_field.dart';
 
 class TorrentDownloadDialog extends StatefulWidget {
   final String? torrentName;
@@ -22,6 +28,22 @@ class TorrentDownloadDialog extends StatefulWidget {
     this.includesPigGo = false,
   });
 
+  Future<Map<String, dynamic>?> show(BuildContext context) {
+    if (ScreenUtils.isLargeScreen(context)) {
+      return showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (_) => this,
+      );
+    }
+    return showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => this,
+    );
+  }
+
   @override
   State<TorrentDownloadDialog> createState() => _TorrentDownloadDialogState();
 }
@@ -31,6 +53,9 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
   DownloaderConfig? _selectedClient;
   String? _selectedCategory;
   final List<String> _selectedTags = [];
+  Map<String, String> _categoryPaths = {};
+  final _tagSearch = TextEditingController();
+  bool _allTags = false;
   final _savePathCtrl = TextEditingController();
 
   List<String> _categories = [];
@@ -53,6 +78,7 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
 
   @override
   void dispose() {
+    _tagSearch.dispose();
     _savePathCtrl.dispose();
     super.dispose();
   }
@@ -112,6 +138,8 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
       // 优先读取缓存
       final cachedCategories = await StorageService.instance
           .loadDownloaderCategories(_selectedClient!.id);
+      final cachedCategoryPaths = await StorageService.instance
+          .loadDownloaderCategoryPaths(_selectedClient!.id);
       final cachedTags = await StorageService.instance.loadDownloaderTags(
         _selectedClient!.id,
       );
@@ -122,6 +150,7 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
       if (mounted) {
         setState(() {
           _categories = cachedCategories;
+          _categoryPaths = cachedCategoryPaths;
           _tags = cachedTags;
           _paths = cachedPaths;
         });
@@ -154,10 +183,11 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
       }
 
       // 使用统一的下载器服务
-      final categories = await DownloaderService.instance.getCategories(
+      final categoryPaths = await DownloaderService.instance.getCategoryPaths(
         config: _selectedClient!,
         password: password,
       );
+      final categories = categoryPaths.keys.toList();
       final tags = await DownloaderService.instance.getTags(
         config: _selectedClient!,
         password: password,
@@ -171,6 +201,7 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
       await StorageService.instance.saveDownloaderCategories(
         _selectedClient!.id,
         categories,
+        paths: categoryPaths,
       );
       await StorageService.instance.saveDownloaderTags(
         _selectedClient!.id,
@@ -184,6 +215,9 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
       if (mounted) {
         setState(() {
           _categories = categories;
+          _categoryPaths = categoryPaths;
+          if (!categories.contains(_selectedCategory)) _selectedCategory = null;
+          _selectedTags.removeWhere((tag) => !tags.contains(tag));
           _tags = tags;
           _paths = paths;
           _error = null;
@@ -260,475 +294,620 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final isBatchMode = widget.itemCount != null;
-    final title = isBatchMode ? '批量下载设置 (${widget.itemCount}个项目)' : '下载种子';
-
-    return AlertDialog(
-      title: Text(title),
-      scrollable: true,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      content: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
+    final wide = ScreenUtils.isLargeScreen(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final batch = widget.itemCount != null;
+    final padding = wide ? 24.0 : 18.0;
+    final submit = FilledButton.icon(
+      onPressed: _downloadToLocal || _selectedClient != null ? _onSubmit : null,
+      icon: const Icon(Icons.file_download_outlined),
+      label: Text(
+        _downloadToLocal
+            ? (batch ? '批量保存到本地' : '下载到本地')
+            : (batch ? '开始批量下载' : '开始下载'),
+      ),
+    );
+    final panel = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!wide)
+          Container(
+            width: 38,
+            height: 4,
+            margin: const EdgeInsets.only(top: 10),
+            decoration: BoxDecoration(
+              color: colors.outlineVariant,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(padding, wide ? 12 : 4, 8, 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    if (batch)
+                      Expanded(
+                        child: Text(
+                          '批量下载 · ${widget.itemCount} 项',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: colors.onSurface,
+                          ),
+                        ),
+                      )
+                    else ...[
+                      Text(
+                        '下载种子',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: colors.onSurface,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Image.asset(
+                          'assets/pigeon/trail.webp',
+                          width: 112,
+                          height: 38,
+                          color: theme.brightness == Brightness.light
+                              ? PigeonPalette.orange
+                              : null,
+                          colorBlendMode: BlendMode.modulate,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: '关闭',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
         ),
-        child: SizedBox(
-          width: 400,
+        Flexible(
           child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(padding, 4, padding, 12),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!isBatchMode && widget.torrentName != null) ...[
-                  Text(
-                    '种子：${widget.torrentName}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                if (!batch && widget.torrentName != null) ...[
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 32,
+                        height: 40,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Icon(
+                              Icons.insert_drive_file_rounded,
+                              size: 38,
+                              color: colors.surfaceContainerLow,
+                              shadows: const [
+                                Shadow(
+                                  color: Colors.black26,
+                                  blurRadius: 5,
+                                  offset: Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.only(top: 6),
+                              child: Icon(
+                                Icons.arrow_downward_rounded,
+                                size: 19,
+                                color: PigeonPalette.orange,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Tooltip(
+                          message: widget.torrentName!,
+                          child: Text(
+                            widget.torrentName!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                 ],
-                const SizedBox(height: 8),
+                if (widget.includesPigGo) ...[
+                  const Text('猪猪网 API 不显示费用。下载收费种可能扣除站内积分，请先在猪猪网核对。'),
+                  const SizedBox(height: 12),
+                ],
                 if (_error != null)
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(4),
+                  PigeonNotice(
+                    kind: NoticeKind.error,
+                    message: _error!,
+                    onDismiss: () => setState(() => _error = null),
+                  ),
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: ShapeDecoration(
+                    shape: const StadiumBorder(),
+                    color: colors.onSurface.withValues(alpha: .065),
+                  ),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [_mode(false), _mode(true)],
                     ),
-                    child: Text(
-                      _error!,
-                      style: const TextStyle(color: Colors.red),
-                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                if (_downloadToLocal) ...[
+                  Text(
+                    batch
+                        ? '将保存 ${widget.itemCount} 个种子文件到 $_localDownloadPath。'
+                        : '将保存种子文件到 $_localDownloadPath。',
+                  ),
+                  const SizedBox(height: 6),
+                  Text(_localDownloadHint, style: theme.textTheme.bodySmall),
+                ] else if (_clients.isEmpty)
+                  TextButton(
+                    onPressed: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const DownloaderSettingsPage(),
+                        ),
+                      );
+                      if (mounted) await _loadClients();
+                    },
+                    child: const Text('配置下载器'),
                   )
-                else
-                  _buildForm(),
+                else if (wide)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.only(right: 16),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              right: BorderSide(color: colors.outlineVariant),
+                            ),
+                          ),
+                          child: _destination(),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(child: _options(wide)),
+                    ],
+                  )
+                else ...[
+                  _destination(),
+                  const SizedBox(height: 8),
+                  _options(wide),
+                ],
               ],
+            ),
+          ),
+        ),
+        const Divider(height: 1),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: padding, vertical: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.onSurfaceVariant,
+                ),
+                child: const Text('取消'),
+              ),
+              const SizedBox(width: 12),
+              if (wide) submit else Expanded(child: submit),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (wide) {
+      return Dialog(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        child: SizedBox(width: _downloadToLocal ? 540 : 840, child: panel),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: Material(
+          color: theme.scaffoldBackgroundColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+          child: SafeArea(top: false, child: panel),
+        ),
+      ),
+    );
+  }
+
+  Widget _mode(bool local) {
+    final selected = local == _downloadToLocal;
+    final foreground = selected
+        ? PigeonPalette.ink
+        : Theme.of(context).colorScheme.onSurfaceVariant;
+    return Expanded(
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: Material(
+          shape: const StadiumBorder(),
+          color: selected ? PigeonPalette.gold : Colors.transparent,
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: () => _setDownloadToLocal(local),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    local ? Icons.save_outlined : Icons.cloud_upload_outlined,
+                    color: foreground,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      local ? '下载到本地' : '发送到下载器',
+                      style: TextStyle(
+                        color: foreground,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          style: TextButton.styleFrom(
-            side: BorderSide(
-              color: Theme.of(context).colorScheme.outline,
-              width: 1.0,
-            ),
-          ),
-          child: const Text('取消'),
-        ),
-        if (_downloadToLocal)
-          FilledButton(
-            onPressed: _onSubmit,
-            child: Text(isBatchMode ? '批量保存到本地' : '下载到本地'),
-          )
-        else if (_clients.isNotEmpty && _selectedClient != null)
-          FilledButton(
-            onPressed: _onSubmit,
-            child: Text(isBatchMode ? '开始批量下载' : '开始下载'),
-          ),
-      ],
     );
   }
 
-  Widget _buildForm() {
-    final isBatchMode = widget.itemCount != null;
+  Widget _label(String text) => Text(
+    text,
+    style: Theme.of(context).textTheme.titleSmall
+        ?.copyWith(fontWeight: FontWeight.w700),
+  );
 
+  Widget _destination() {
+    final colors = Theme.of(context).colorScheme;
+    final followsCategory =
+        _selectedCategory != null && _savePathCtrl.text.trim().isEmpty;
+    final categoryPath = _categoryPaths[_selectedCategory];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.includesPigGo) ...[
-          const Text('猪猪网 API 不显示费用。下载收费种可能扣除站内积分，请先在猪猪网核对。'),
-          const SizedBox(height: 12),
-        ],
-        // 下载模式选择
-        Text('下载方式', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: Theme.of(context).colorScheme.outline),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: InkWell(
-                  onTap: () => _setDownloadToLocal(false),
-                  borderRadius: const BorderRadius.horizontal(
-                    left: Radius.circular(8),
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: !_downloadToLocal
-                          ? Theme.of(context).colorScheme.primaryContainer
-                          : null,
-                      borderRadius: const BorderRadius.horizontal(
-                        left: Radius.circular(7),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.cloud_upload_outlined,
-                          size: 20,
-                          color: !_downloadToLocal
-                              ? Theme.of(context).colorScheme.onPrimaryContainer
-                              : Theme.of(context).colorScheme.onSurface,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '发送到下载器',
-                          style: TextStyle(
-                            color: !_downloadToLocal
-                                ? Theme.of(context)
-                                      .colorScheme
-                                      .onPrimaryContainer
-                                : Theme.of(context).colorScheme.onSurface,
-                            fontWeight: !_downloadToLocal
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Container(
-                width: 1,
-                height: 40,
-                color: Theme.of(context).colorScheme.outline,
-              ),
-              Expanded(
-                child: InkWell(
-                  onTap: () => _setDownloadToLocal(true),
-                  borderRadius: const BorderRadius.horizontal(
-                    right: Radius.circular(8),
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: _downloadToLocal
-                          ? Theme.of(context).colorScheme.primaryContainer
-                          : null,
-                      borderRadius: const BorderRadius.horizontal(
-                        right: Radius.circular(7),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.save_outlined,
-                          size: 20,
-                          color: _downloadToLocal
-                              ? Theme.of(context).colorScheme.onPrimaryContainer
-                              : Theme.of(context).colorScheme.onSurface,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '下载到本地',
-                          style: TextStyle(
-                            color: _downloadToLocal
-                                ? Theme.of(context)
-                                      .colorScheme
-                                      .onPrimaryContainer
-                                : Theme.of(context).colorScheme.onSurface,
-                            fontWeight: _downloadToLocal
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // 根据下载模式显示不同的内容
-        if (_downloadToLocal) ...[
-          // 本地下载模式：显示说明
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest
-                  .withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+        _label('下载器'),
+        const SizedBox(height: 6),
+        PigeonDropdown<DownloaderConfig>(
+          initialValue: _selectedClient,
+          items: [
+            for (final client in _clients)
+              DropdownMenuItem(
+                value: client,
+                child: Row(
                   children: [
-                    Icon(
-                      Icons.info_outline,
-                      size: 20,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '下载说明',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.primary,
+                    DownloaderUtils.getDownloaderIcon(client.type, size: 30),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            client.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            '${client.host}:${client.port}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                if (isBatchMode) ...[
+              ),
+          ],
+          onChanged: _loading
+              ? null
+              : (client) {
+                  if (client == null || client == _selectedClient) return;
+                  setState(() {
+                    _selectedClient = client;
+                    _selectedCategory = null;
+                    _selectedTags.clear();
+                    _tagSearch.clear();
+                    _allTags = false;
+                    _savePathCtrl.clear();
+                    _categories = [];
+                    _tags = [];
+                    _paths = [];
+                    _error = null;
+                  });
+                  _loadCategoriesTagsAndPaths();
+                },
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _label('分类'),
+            if (_loading)
+              const SizedBox.square(
+                dimension: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else
+              IconButton(
+                tooltip: '刷新分类、标签和路径',
+                icon: const Icon(Icons.refresh_rounded),
+                onPressed: () async {
+                  setState(() => _loading = true);
+                  try {
+                    await _refreshCategoriesTagsAndPaths();
+                  } finally {
+                    if (mounted) setState(() => _loading = false);
+                  }
+                },
+              ),
+          ],
+        ),
+        PigeonDropdown<String?>(
+          key: const ValueKey('download-category'),
+          dividerAfterFirst: true,
+          preferAbove: ScreenUtils.isLargeScreen(context),
+          initialValue: _selectedCategory,
+          items: [
+            DropdownMenuItem<String?>(
+              value: null,
+              child: Row(
+                children: [
+                  Icon(Icons.block, size: 19, color: colors.onSurfaceVariant),
+                  const SizedBox(width: 10),
                   Text(
-                    '将保存 ${widget.itemCount} 个种子文件到 $_localDownloadPath。',
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    '不使用分类',
+                    style: TextStyle(color: colors.onSurfaceVariant),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _localDownloadHint,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ],
+              ),
+            ),
+            for (final cat in _categories)
+              DropdownMenuItem<String?>(
+                value: cat,
+                child: Row(
+                  children: [
+                    Icon(
+                      cat == _selectedCategory
+                          ? Icons.folder_rounded
+                          : Icons.folder_outlined,
+                      color: cat == _selectedCategory
+                          ? PigeonPalette.orange
+                          : colors.onSurfaceVariant,
+                      size: 20,
                     ),
-                  ),
-                ] else ...[
-                  Text(
-                    '将保存种子文件到 $_localDownloadPath。',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _localDownloadHint,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        cat,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          onChanged: (cat) => setState(() => _selectedCategory = cat),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _label('保存路径'),
+            const SizedBox(width: 8),
+            if (followsCategory)
+              Text(
+                '跟随分类',
+                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        PigeonMenu(
+          items: [
+            for (final path in _paths)
+              Row(
+                children: [
+                  const Icon(Icons.folder_open_outlined, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      path,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
-              ],
+              ),
+          ],
+          selectedIndex: _paths.indexOf(_savePathCtrl.text),
+          onSelected: (index) =>
+              setState(() => _savePathCtrl.text = _paths[index]),
+          builder: (context, toggle, open) => TextField(
+            controller: _savePathCtrl,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: followsCategory
+                  ? (categoryPath?.isNotEmpty == true ? categoryPath : '使用分类路径')
+                  : '留空使用默认路径',
+              suffixIcon: toggle == null
+                  ? null
+                  : IconButton(
+                      tooltip: '选择已有路径',
+                      onPressed: toggle,
+                      icon: Icon(
+                        open ? Icons.expand_less : Icons.folder_open_outlined,
+                      ),
+                    ),
             ),
           ),
-        ] else ...[
-          // 远程下载器模式：显示下载器配置表单
-          // 下载器选择
-          Text('下载器', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<DownloaderConfig>(
-            initialValue: _selectedClient,
-            selectedItemBuilder: (context) {
-              return _clients.map((client) {
-                final screenWidth = MediaQuery.of(context).size.width;
-                // 响应式宽度：手机上限制最大宽度，大屏上基于对话框容器宽度计算
-                final maxWidth = screenWidth > 600
-                    ? 400.0 *
-                          0.6 // 大屏上使用对话框容器宽度的60%
-                    : 240.0; // 小屏上限制240px
+        ),
+      ],
+    );
+  }
 
-                return SizedBox(
-                  width: maxWidth,
-                  child: Text(
-                    client is QbittorrentConfig
-                        ? '${client.name} (${client.host}:${client.port})'
-                        : client.name,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                  ),
-                );
-              }).toList();
-            },
-            items: _clients.map((client) {
-              return DropdownMenuItem(
-                value: client,
-                child: Builder(
-                  builder: (context) {
-                    final screenWidth = MediaQuery.of(context).size.width;
-                    // 响应式宽度：手机上限制最大宽度，大屏上允许更宽
-                    final maxWidth = screenWidth > 600
-                        ? screenWidth *
-                              0.6 // 大屏上使用60%宽度
-                        : 240.0; // 小屏上限制200px
-
-                    return SizedBox(
-                      width: maxWidth,
-                      child: Text(
-                        client is QbittorrentConfig
-                            ? '${client.name} (${client.host}:${client.port})'
-                            : client.name,
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                      ),
-                    );
-                  },
+  Widget _options(bool wide) {
+    final expanded = wide || _allTags;
+    final tags = expanded
+        ? _tags
+              .where(
+                (t) => t.toLowerCase().contains(
+                  _tagSearch.text.trim().toLowerCase(),
                 ),
-              );
-            }).toList(),
-            onChanged: (client) {
-              setState(() {
-                _selectedClient = client;
-                _selectedCategory = null;
-                _selectedTags.clear();
-              });
-              if (client != null) {
-                _loadCategoriesTagsAndPaths();
-              }
-            },
-          ),
-          const SizedBox(height: 16),
-
-          // 分类选择
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '分类（选择后使用分类路径）',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
+              )
+              .toList()
+        : [..._selectedTags, ..._tags.where((t) => !_selectedTags.contains(t))];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            _label('标签'),
+            const SizedBox(width: 8),
+            if (_selectedTags.isNotEmpty)
+              Text(
+                '已选 ${_selectedTags.length}',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
-              if (_loading)
-                const SizedBox(
-                  height: 16,
-                  width: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              if (!_loading)
-                IconButton(
-                  onPressed: _refreshCategoriesTagsAndPaths,
-                  icon: const Icon(Icons.refresh, size: 20),
-                  tooltip: '刷新',
-                ),
-            ],
+            const Spacer(),
+            if (!wide && _tags.length > 1)
+              TextButton(
+                onPressed: () => setState(() {
+                  _allTags = !_allTags;
+                  _tagSearch.clear();
+                }),
+                child: Text(expanded ? '收起' : '全部 ${_tags.length} 个 ›'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (expanded && _tags.isNotEmpty) ...[
+          PigeonSearchField(
+            controller: _tagSearch,
+            hint: '搜索标签',
+            onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String?>(
-            initialValue: _selectedCategory,
-            decoration: const InputDecoration(hintText: '选择分类（可选）'),
-            isExpanded: true,
-            menuMaxHeight: (MediaQuery.sizeOf(context).height * 0.45).clamp(
-              160.0,
-              320.0,
+        ],
+        if (tags.isEmpty)
+          Text(_tags.isEmpty ? '暂无可用标签' : '无匹配标签')
+        else
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: expanded ? 196 : 96),
+            child: SingleChildScrollView(
+              primary: false,
+              child: Wrap(
+                spacing: 6,
+                children: [
+                  for (final tag in tags)
+                    SizedBox(
+                      height: 48,
+                      child: FilterChip(
+                        visualDensity: VisualDensity.standard,
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        showCheckmark: true,
+                        checkmarkColor: Theme.of(context).colorScheme.onSurface,
+                        labelStyle: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                        side: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                        label: Text(
+                          tag,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        selected: _selectedTags.contains(tag),
+                        selectedColor: Color.lerp(
+                          Theme.of(context).colorScheme.surfaceContainerLow,
+                          PigeonPalette.gold,
+                          .48,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        onSelected: (selected) => setState(() {
+                          if (selected) {
+                            _selectedTags.add(tag);
+                          } else {
+                            _selectedTags.remove(tag);
+                          }
+                        }),
+                      ),
+                    ),
+                ],
+              ),
             ),
-            items: [
-              const DropdownMenuItem<String?>(
-                value: null,
-                child: Text('不使用分类'),
-              ),
-              ..._categories.map(
-                (cat) => DropdownMenuItem<String?>(
-                  value: cat,
-                  child: Text(cat, overflow: TextOverflow.ellipsis),
-                ),
-              ),
-            ],
-            onChanged: (cat) => setState(() => _selectedCategory = cat),
           ),
-          const SizedBox(height: 16),
-
-          // 标签选择
-          Text('标签（可选）', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 8),
-          if (_tags.isNotEmpty)
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: _tags.map((tag) {
-                final isSelected = _selectedTags.contains(tag);
-                return FilterChip(
-                  label: Text(tag),
-                  selected: isSelected,
-                  onSelected: (selected) {
-                    setState(() {
-                      if (selected) {
-                        _selectedTags.add(tag);
-                      } else {
-                        _selectedTags.remove(tag);
-                      }
-                    });
-                  },
+        Row(
+          children: [
+            Expanded(child: _label('添加后暂停')),
+            Switch(
+              value: _startPaused,
+              onChanged: (val) async {
+                setState(() => _startPaused = val);
+                await StorageService.instance.saveDefaultDownloadStartPaused(
+                  val,
                 );
-              }).toList(),
-            )
-          else
-            const Text('暂无可用标签', style: TextStyle(color: Colors.grey)),
-          // 保存路径
-          const SizedBox(height: 16),
-          Text('保存路径（可选）', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _savePathCtrl,
-                  decoration: const InputDecoration(hintText: '留空使用默认路径'),
-                ),
-              ),
-              if (_paths.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                PopupMenuButton<String>(
-                  icon: const Icon(Icons.folder_open),
-                  tooltip: '选择已有路径',
-                  onSelected: (path) {
-                    _savePathCtrl.text = path;
-                  },
-                  itemBuilder: (context) => _paths.map((path) {
-                    return PopupMenuItem<String>(
-                      value: path,
-                      child: Text(
-                        path,
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ],
-          ),
-
-          const SizedBox(height: 16),
-          // 不立即开始（添加后暂停）选项
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '不立即开始（添加后暂停）',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              Switch(
-                value: _startPaused,
-                onChanged: (val) async {
-                  setState(() => _startPaused = val);
-                  // 保存用户偏好以便下次打开默认状态
-                  await StorageService.instance.saveDefaultDownloadStartPaused(
-                    val,
-                  );
-                },
-              ),
-            ],
-          ),
-
-          // Gazelle类型站点 使用 Token 选项
-          if (widget.isGazelleSite == true) ...[
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '使用 FL Token',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ),
-                Switch(
-                  value: _useToken,
-                  onChanged: (val) {
-                    setState(() => _useToken = val);
-                  },
-                ),
-              ],
+              },
             ),
           ],
-        ],
+        ),
+        if (widget.isGazelleSite == true)
+          Row(
+            children: [
+              Expanded(child: _label('使用 FL Token')),
+              Switch(
+                value: _useToken,
+                onChanged: (val) => setState(() => _useToken = val),
+              ),
+            ],
+          ),
       ],
     );
   }

@@ -11,6 +11,10 @@ import '../services/downloader/downloader_models.dart';
 import '../utils/format.dart';
 
 import '../widgets/pigeon.dart';
+import '../widgets/pigeon_dropdown.dart';
+import '../utils/downloader_utils.dart';
+import '../services/theme/app_tokens.dart';
+import '../widgets/pigeon_notice.dart';
 import '../widgets/responsive_layout.dart';
 
 import 'downloader_settings_page.dart';
@@ -46,7 +50,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
 
   // 状态变量
   bool _isLoading = true;
-  String? _errorMessage;
+  ({String title, String? detail, bool configure})? _issue;
   List<DownloadTask> _tasks = [];
   TransferInfo? _transferInfo;
   ServerState? _serverState;
@@ -102,7 +106,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
           _isLoading = false;
           _downloaderConfig = null;
           _password = null;
-          _errorMessage = '未配置下载器';
+          _issue = (title: '未配置下载器', detail: null, configure: true);
         });
         return;
       }
@@ -123,7 +127,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
           _isLoading = false;
           _downloaderConfig = config;
           _password = null;
-          _errorMessage = '未保存密码';
+          _issue = (title: '未保存密码', detail: null, configure: true);
         });
         return;
       }
@@ -138,11 +142,12 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
 
       await _loadTasks();
     } catch (e) {
+      if (!mounted) return;
+      _reportLoadFailure('加载配置失败', e);
       setState(() {
         _isLoading = false;
         _downloaderConfig = null;
         _password = null;
-        _errorMessage = '加载配置失败: $e';
       });
     }
   }
@@ -175,7 +180,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
     if (!silent) {
       setState(() {
         _isLoading = true;
-        _errorMessage = '';
+        _issue = null;
       });
     }
 
@@ -194,15 +199,13 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
         _transferInfo = futures[1] as TransferInfo;
         _serverState = futures[2] as ServerState;
         if (!silent) _isLoading = false;
-        _errorMessage = null; // 清除错误信息
+        _issue = null; // 清除错误信息
       });
     } catch (e) {
       // 静默模式下不更新错误状态，避免干扰用户
-      if (!silent) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = '加载任务失败: $e';
-        });
+      if (!silent && mounted) {
+        _reportLoadFailure('加载任务失败', e);
+        setState(() => _isLoading = false);
       }
     }
   }
@@ -235,84 +238,62 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
             ],
           ),
         ),
-        actions: [
-          IconButton(
-            tooltip: '刷新',
-            icon: const Icon(Icons.refresh),
-            onPressed: () {
-              _loadTasks();
-              NotificationHelper.showInfo(context, '刷新任务列表');
-            },
-          ),
-          if (ScreenUtils.isLargeScreen(context)) _stats(),
-        ],
+        actions: [_stats()],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                if (_errorMessage != null && _errorMessage!.isNotEmpty)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    color: _downloaderConfig == null
-                        ? Theme.of(context).colorScheme.primaryContainer
-                        : Theme.of(context).colorScheme.errorContainer,
-                    child: _downloaderConfig == null
-                        ? Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                '未配置下载器',
-                                style: TextStyle(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onPrimaryContainer,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              TextButton(
-                                onPressed: () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          const DownloaderSettingsPage(),
-                                      settings: const RouteSettings(
-                                        name: '/downloader_settings',
-                                      ),
-                                    ),
-                                  );
-                                },
-                                style: TextButton.styleFrom(
-                                  side: BorderSide(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .outline,
-                                    width: 1.0,
-                                  ),
-                                ),
-                                child: const Text('去配置'),
-                              ),
-                            ],
-                          )
-                        : Text(
-                            _errorMessage!,
-                            style: TextStyle(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onErrorContainer,
-                              fontSize: 14,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                  ),
-                // 搜索和过滤UI
                 _buildSearchAndFilterBar(),
-
+                if (_issue != null) _taskNotice(),
                 Expanded(child: _buildAllTasksList()),
               ],
             ),
+    );
+  }
+
+  void _reportLoadFailure(String title, Object error) {
+    if (ScreenUtils.isLargeScreen(context)) {
+      NotificationHelper.showError(
+        context,
+        title,
+        detail: error.toString(),
+        action: (label: '重试', onPressed: _loadDownloaderConfig),
+      );
+    } else {
+      _issue = (title: title, detail: error.toString(), configure: false);
+    }
+  }
+
+  Widget _taskNotice() {
+    final issue = _issue!;
+    final configure = issue.configure;
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: PigeonNotice(
+          kind: configure ? NoticeKind.warning : NoticeKind.error,
+          message: issue.title,
+          detail: issue.detail,
+          onDismiss: () => setState(() => _issue = null),
+          action: configure
+              ? (
+                  label: '去配置',
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const DownloaderSettingsPage(),
+                        settings: const RouteSettings(
+                          name: '/downloader_settings',
+                        ),
+                      ),
+                    );
+                  },
+                )
+              : (label: '重试', onPressed: _loadDownloaderConfig),
+        ),
+      ),
     );
   }
 
@@ -327,7 +308,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
       await client.pauseTask(hash);
 
       if (!mounted) return;
-      NotificationHelper.showInfo(context, '已暂停');
+      NotificationHelper.showSuccess(context, '任务已暂停');
     } catch (e) {
       if (!mounted) return;
       NotificationHelper.showError(context, '暂停失败: $e');
@@ -344,7 +325,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
 
       await client.resumeTask(hash);
       if (!mounted) return;
-      NotificationHelper.showInfo(context, '已启动');
+      NotificationHelper.showSuccess(context, '任务已启动');
     } catch (e) {
       if (!mounted) return;
       NotificationHelper.showError(context, '恢复失败: $e');
@@ -362,17 +343,20 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
       await client.deleteTask(hash, deleteFiles: deleteFiles);
 
       if (!mounted) return;
-      NotificationHelper.showInfo(context, deleteFiles ? '已删除任务和文件' : '已删除任务');
+      NotificationHelper.showSuccess(
+        context,
+        deleteFiles ? '已删除任务和文件' : '已删除任务',
+      );
     } catch (e) {
       if (!mounted) return;
       NotificationHelper.showError(context, '删除任务失败: $e');
     }
   }
 
-  // 构建搜索和过滤UI
   Widget _stats() {
     final info = _transferInfo;
     final server = _serverState;
+    final wide = ScreenUtils.isLargeScreen(context);
     return TextButton(
       onPressed: () => Navigator.of(context).push(
         MaterialPageRoute(
@@ -382,6 +366,10 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
       ),
       style: TextButton.styleFrom(
         foregroundColor: Theme.of(context).colorScheme.onSurface,
+        maximumSize: wide
+            ? null
+            : Size(MediaQuery.sizeOf(context).width * .43, 72),
+        padding: wide ? null : const EdgeInsets.only(left: 4, right: 12),
       ),
       child: info == null || server == null
           ? const Text('下载器设置')
@@ -405,6 +393,11 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
 
   Widget _buildSearchAndFilterBar() {
     final wide = ScreenUtils.isLargeScreen(context);
+    final actionStyle = MediaQuery.sizeOf(context).width < 360
+        ? FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          )
+        : null;
     final active = Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       mainAxisSize: wide ? MainAxisSize.min : MainAxisSize.max,
@@ -421,10 +414,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
       padding: EdgeInsets.symmetric(horizontal: wide ? 24 : 12),
       child: Column(
         children: [
-          if (!wide)
-            Align(alignment: Alignment.centerRight, child: _stats())
-          else
-            const SizedBox(height: 10),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
@@ -465,8 +455,9 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                   }.entries)
                     MenuItemButton(
                       onPressed: () => setState(() => _sortField = entry.key),
+                      style: pigeonMenuStyle(context, _sortField == entry.key),
                       trailingIcon: _sortField == entry.key
-                          ? const Icon(Icons.check)
+                          ? const PigeonCheck()
                           : null,
                       child: Text(entry.value),
                     ),
@@ -475,19 +466,34 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                     MenuItemButton(
                       onPressed: () =>
                           setState(() => _sortAscending = ascending),
+                      style: pigeonMenuStyle(
+                        context,
+                        _sortAscending == ascending,
+                      ),
                       trailingIcon: _sortAscending == ascending
-                          ? const Icon(Icons.check)
+                          ? const PigeonCheck()
                           : null,
                       child: Text(ascending ? '升序' : '降序'),
                     ),
                 ],
                 builder: (context, controller, child) => FilledButton.icon(
+                  style: actionStyle,
                   onPressed: () => controller.isOpen
                       ? controller.close()
                       : controller.open(),
                   icon: const Icon(Icons.sort),
                   label: const Text('排序'),
                 ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                style: actionStyle,
+                onPressed: () {
+                  _loadTasks();
+                  NotificationHelper.showInfo(context, '刷新任务列表');
+                },
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('刷新'),
               ),
               if (wide) ...[const SizedBox(width: 20), active],
             ],
@@ -574,7 +580,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
   void _showDownloaderPicker() async {
     final configMaps = await StorageService.instance.loadDownloaderConfigs();
     if (configMaps.isEmpty) {
-      if (mounted) NotificationHelper.showInfo(context, '未配置下载器');
+      if (mounted) NotificationHelper.showWarning(context, '未配置下载器');
       return;
     }
 
@@ -587,31 +593,40 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
 
     showModalBottomSheet(
       context: context,
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+      useSafeArea: true,
       builder: (sheetContext) {
         return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(10),
             children: [
               ListTile(
                 title: const Text(
                   '切换下载器',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
                 ),
                 trailing: IconButton(
+                  tooltip: '关闭',
                   icon: const Icon(Icons.close),
                   onPressed: () => Navigator.pop(sheetContext),
                 ),
               ),
-              const Divider(height: 1),
               ...configs.map((config) {
                 final isActive = config.id == defaultId;
                 return ListTile(
-                  leading: Icon(
-                    isActive
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_off,
-                    color: isActive ? Theme.of(context).primaryColor : null,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
+                  tileColor: isActive
+                      ? Color.lerp(
+                          Theme.of(context).colorScheme.surfaceContainerLow,
+                          PigeonPalette.gold,
+                          .23,
+                        )
+                      : null,
+                  leading: DownloaderUtils.getDownloaderIcon(config.type),
+                  trailing: isActive ? const PigeonCheck() : null,
                   title: Text(config.name),
                   subtitle: Text('${config.type.displayName} - ${config.host}'),
                   onTap: () async {

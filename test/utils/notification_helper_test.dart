@@ -3,6 +3,76 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pt_mate/utils/notification_helper.dart';
 
 void main() {
+  const toast = Key('notification_helper_toast');
+
+  testWidgets('小屏短提示高于安全区和键盘 64 dp', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.padding = const FakeViewPadding(bottom: 24);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const _NotificationTestApp());
+    final context = tester.element(find.byType(Scaffold));
+    NotificationHelper.showSuccess(context, '任务已暂停');
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(find.byKey(toast)).dy, 852 - 24 - 64);
+    tester.view.padding = FakeViewPadding.zero;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 310);
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(find.byKey(toast)).dy, 852 - 310 - 64);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(toast), findsNothing);
+    await _cleanupNotification(tester);
+  });
+
+  testWidgets('桌面顶部居中，报错原因与重试分开显示', (tester) async {
+    await tester.pumpWidget(const _NotificationTestApp());
+    var attempts = 0;
+    NotificationHelper.showError(
+      tester.element(find.byType(Scaffold)),
+      '刷新失败：连接超时',
+      action: (
+        label: '重试',
+        onPressed: () {
+          attempts++;
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('刷新失败'), findsOneWidget);
+    expect(find.text('连接超时'), findsOneWidget);
+    final rect = tester.getRect(find.byKey(toast));
+    expect(rect.top, 12);
+    expect(rect.center.dx, 400);
+    expect(rect.width, 520);
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(attempts, 1);
+    expect(find.byKey(toast), findsNothing);
+    await _cleanupNotification(tester);
+  });
+
+  testWidgets('窄屏大字号警告可关闭', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(theme: ThemeData.dark(), home: const Scaffold()),
+    );
+    NotificationHelper.showWarning(
+      tester.element(find.byType(Scaffold)),
+      '登录已过期',
+      detail: '请重新登录 M-Team',
+      action: (label: '去登录', onPressed: () {}),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('去登录').hitTestable(), findsOneWidget);
+    await _cleanupNotification(tester);
+  });
+
   testWidgets('长文本通知使用固定圆角并限制最大行数', (tester) async {
     await tester.pumpWidget(const _NotificationTestApp());
 

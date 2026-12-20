@@ -76,7 +76,7 @@ class _AboutPageState extends State<AboutPage> {
       ClipboardData(text: 'PT Mate $version\n$_repositoryUrl'),
     );
     if (!mounted) return;
-    NotificationHelper.showInfo(context, '版本信息已复制');
+    NotificationHelper.showSuccess(context, '版本信息已复制');
   }
 
   Future<void> _checkUpdateOnEnter() async {

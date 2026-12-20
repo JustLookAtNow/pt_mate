@@ -47,6 +47,7 @@ import 'widgets/home_search_dialog.dart';
 import 'widgets/responsive_layout.dart';
 import 'widgets/site_selection_dialog.dart';
 import 'widgets/torrent_download_dialog.dart';
+import 'widgets/pigeon_dropdown.dart';
 import 'widgets/torrent_list_item.dart';
 import 'widgets/torrent_list_skeleton.dart';
 import 'widgets/torrent_cover_gallery_viewer.dart';
@@ -59,6 +60,7 @@ import 'widgets/update_notification_dialog.dart';
 import 'package:pt_mate/utils/notification_helper.dart';
 
 import 'utils/screen_utils.dart';
+import 'widgets/pigeon_notice.dart';
 import 'utils/url_launcher_helper.dart';
 
 // 全局日志实例，供本文件内多个类使用
@@ -925,6 +927,13 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
+typedef _FeedIssue = ({
+  NoticeKind kind,
+  String title,
+  String? detail,
+  NoticeAction? action,
+});
+
 class _HomePageState extends State<HomePage> {
   final _aggregateViewKey = GlobalKey<AggregateSearchViewState>();
   HomeSearchMode _searchMode = HomeSearchMode.currentSite;
@@ -946,7 +955,7 @@ class _HomePageState extends State<HomePage> {
   int _selectedCategoryIndex = 0;
   List<SearchCategoryConfig> _categories = [];
   bool _loading = false;
-  String? _error;
+  _FeedIssue? _error;
   DateTime? _lastPressedAt;
 
   // 用户信息与搜索结果分页状态
@@ -1122,13 +1131,8 @@ class _HomePageState extends State<HomePage> {
         setState(() => _downloaderConfigs = downloaderConfigs);
       }
     } catch (e) {
-      if (!_isCurrentContentOperation(operationGeneration)) return;
-      if (e.toString().contains('CookieExpiredException')) {
-        _showCookieExpiredDialog();
-      } else {
-        // 初始化失败不阻塞首页使用，仅提示
-        setState(() => _error = _error ?? e.toString());
-      }
+      if (!mounted || !_isCurrentContentOperation(operationGeneration)) return;
+      NotificationHelper.showError(context, '加载下载器配置失败', detail: e.toString());
     }
 
     if (!_isCurrentContentOperation(operationGeneration)) return;
@@ -1181,7 +1185,12 @@ class _HomePageState extends State<HomePage> {
     } catch (e) {
       // 分类加载失败时显示错误信息
       if (mounted) {
-        NotificationHelper.showError(context, '重新加载分类失败: $e');
+        _reportFeedIssue(
+          NoticeKind.error,
+          '重新加载分类失败',
+          detail: e.toString(),
+          action: (label: '重试', onPressed: _reloadCategories),
+        );
       }
     }
   }
@@ -1211,36 +1220,68 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  void _showCookieExpiredDialog() {
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('登录已过期'),
-        content: const Text('您的登录状态已过期，请重新设置Cookie以继续使用。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            style: TextButton.styleFrom(
-              side: BorderSide(
-                color: Theme.of(context).colorScheme.outline,
-                width: 1.0,
+  void _reportFeedIssue(
+    NoticeKind kind,
+    String title, {
+    String? detail,
+    NoticeAction? action,
+  }) {
+    if (!_isAggregateMode && !ScreenUtils.isLargeScreen(context)) {
+      setState(
+        () =>
+            _error = (kind: kind, title: title, detail: detail, action: action),
+      );
+    } else if (kind == NoticeKind.warning) {
+      NotificationHelper.showWarning(
+        context,
+        title,
+        detail: detail,
+        action: action,
+      );
+    } else {
+      NotificationHelper.showError(
+        context,
+        title,
+        detail: detail,
+        action: action,
+      );
+    }
+  }
+
+  void _showSearchFailure(
+    Object error,
+    SiteConfig site,
+    int page,
+    int generation,
+  ) {
+    final reason = error.toString();
+    if (reason.contains('CookieExpiredException') || reason.contains('登录已过期')) {
+      _reportFeedIssue(
+        NoticeKind.warning,
+        '登录已过期',
+        detail: '请重新登录 ${site.name}',
+        action: (
+          label: '去登录',
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => SiteEditPage(site: site, openLogin: true),
               ),
-            ),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => const ServerSettingsPage(),
-                ),
-              );
-            },
-            child: const Text('去设置'),
-          ),
-        ],
+            );
+          },
+        ),
+      );
+      return;
+    }
+    _reportFeedIssue(
+      NoticeKind.error,
+      page == 1 ? '刷新失败' : '加载下一页失败',
+      detail: reason.replaceFirst(RegExp(r'^Exception: *'), ''),
+      action: (
+        label: '重试',
+        onPressed: () {
+          if (_isCurrentContentOperation(generation)) _search(pageNumber: page);
+        },
       ),
     );
   }
@@ -1351,18 +1392,15 @@ class _HomePageState extends State<HomePage> {
         for (final option in options.entries)
           PopupMenuItem<String>(
             value: option.key,
-            child: ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: PigeonSortOption(
               selected: _sortBy == option.key,
-              leading: Icon(
-                option.key == 'none'
-                    ? Icons.clear
-                    : _sortBy == option.key && _sortAscending
-                    ? Icons.arrow_upward
-                    : Icons.arrow_downward,
-              ),
-              title: Text(option.value),
+              label: option.value,
+              icon: option.key == 'none'
+                  ? Icons.clear
+                  : _sortBy == option.key && _sortAscending
+                  ? Icons.arrow_upward
+                  : Icons.arrow_downward,
             ),
           ),
       ],
@@ -1491,7 +1529,7 @@ class _HomePageState extends State<HomePage> {
     if (_currentSite?.features.supportTorrentSearch ?? true) {
       _search(reset: true);
     } else {
-      NotificationHelper.showError(context, '当前站点不支持搜索功能');
+      NotificationHelper.showWarning(context, '当前站点不支持搜索功能');
     }
   }
 
@@ -1508,7 +1546,7 @@ class _HomePageState extends State<HomePage> {
     if (requestSite == null) {
       setState(() {
         _loading = false;
-        _error = '尚未配置站点信息';
+        _error = null;
       });
       return;
     }
@@ -1555,19 +1593,23 @@ class _HomePageState extends State<HomePage> {
 
     if (!supportTorrentSearch) {
       if (_isCurrentContentOperation(generation)) {
-        setState(() {
-          _loading = false;
-          _error = '当前站点不支持搜索功能';
-        });
+        setState(() => _loading = false);
+        _reportFeedIssue(NoticeKind.warning, '当前站点不支持搜索功能');
       }
       return;
     }
 
     if (!supportTorrentBrowse && trimmedKeyword.isEmpty) {
       if (_isCurrentContentOperation(generation)) {
+        _reportFeedIssue(
+          NoticeKind.warning,
+          '当前站点不支持浏览功能',
+          detail: '请输入关键字以搜索种子',
+          action: (label: '搜索', onPressed: _showSearchDialog),
+        );
         setState(() {
           _loading = false;
-          _error = '当前站点不支持浏览功能，请输入关键字以搜索种子';
+
           _items.clear();
           _hasMore = false;
           _totalPages = 1;
@@ -1620,7 +1662,7 @@ class _HomePageState extends State<HomePage> {
       }
     } catch (e) {
       if (_isCurrentContentOperation(generation)) {
-        setState(() => _error = e.toString());
+        _showSearchFailure(e, requestSite, requestPageNumber, generation);
       }
     } finally {
       if (_isCurrentContentOperation(generation)) {
@@ -1760,7 +1802,7 @@ class _HomePageState extends State<HomePage> {
   void _onTorrentTap(TorrentItem item) async {
     // 检查站点是否支持种子详情功能
     if (_currentSite?.features.supportTorrentDetail == false) {
-      NotificationHelper.showError(context, '当前站点不支持种子详情功能');
+      NotificationHelper.showWarning(context, '当前站点不支持种子详情功能');
       return;
     }
 
@@ -1794,15 +1836,12 @@ class _HomePageState extends State<HomePage> {
         ),
         confirm: (previewUrl) async {
           if (!mounted) return null;
-          return showDialog<Map<String, dynamic>>(
-            context: context,
-            builder: (_) => TorrentDownloadDialog(
-              torrentName: item.name,
-              downloadUrl: previewUrl,
-              includesPigGo: siteType == SiteType.piggo,
-              isGazelleSite: siteType?.supportsGazelleDownloadToken ?? false,
-            ),
-          );
+          return TorrentDownloadDialog(
+            torrentName: item.name,
+            downloadUrl: previewUrl,
+            includesPigGo: siteType == SiteType.piggo,
+            isGazelleSite: siteType?.supportsGazelleDownloadToken ?? false,
+          ).show(context);
         },
       );
       if (confirmed == null || !mounted) return;
@@ -1821,7 +1860,7 @@ class _HomePageState extends State<HomePage> {
             );
 
         if (mounted && savedPath != null) {
-          NotificationHelper.showInfo(context, '种子文件已保存到: $savedPath');
+          NotificationHelper.showSuccess(context, '种子文件已保存到: $savedPath');
         }
       } else {
         // 远程下载器模式
@@ -1851,7 +1890,7 @@ class _HomePageState extends State<HomePage> {
         );
 
         if (mounted) {
-          NotificationHelper.showInfo(
+          NotificationHelper.showSuccess(
             context,
             '已成功发送"${item.name}"到 ${downloadContext.clientConfig!.name}',
           );
@@ -1900,7 +1939,7 @@ class _HomePageState extends State<HomePage> {
             ),
           );
         } else {
-          NotificationHelper.showError(context, '下载失败：$e');
+          _reportFeedIssue(NoticeKind.error, '下载失败', detail: e.toString());
         }
       }
     }
@@ -1956,7 +1995,7 @@ class _HomePageState extends State<HomePage> {
 
       if (result.mode == HomeSearchMode.aggregate) {
         if (!configs.any((config) => config.id == result.strategyId)) {
-          NotificationHelper.showError(context, '请选择可用的搜索策略');
+          NotificationHelper.showWarning(context, '请选择可用的搜索策略');
           return;
         }
         provider.setSearchConfigs(configs);
@@ -2120,11 +2159,7 @@ class _HomePageState extends State<HomePage> {
         });
       }
       if (mounted && showErrorToast) {
-        NotificationHelper.showError(
-          context,
-          '收藏操作失败：$e',
-          duration: const Duration(seconds: 2),
-        );
+        _reportFeedIssue(NoticeKind.error, '收藏操作失败', detail: e.toString());
       }
       if (rethrowOnError) {
         rethrow;
@@ -2220,7 +2255,10 @@ class _HomePageState extends State<HomePage> {
     try {
       await appState.setActiveSite(siteId);
       if (mounted) {
-        NotificationHelper.showInfo(context, '已切换活跃站点');
+        NotificationHelper.showInfo(
+          context,
+          '已切换到 ${appState.site?.name ?? '当前站点'}',
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -2418,10 +2456,16 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         if (_loading) const LinearProgressIndicator(),
-        if (_error != null)
+        if (_error case final issue?)
           Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text(_error!, style: const TextStyle(color: Colors.red)),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: PigeonNotice(
+              kind: issue.kind,
+              message: issue.title,
+              detail: issue.detail,
+              action: issue.action,
+              onDismiss: () => setState(() => _error = null),
+            ),
           ),
         if (_batchProgress != null) _buildBatchProgressCard(),
         Expanded(
@@ -2896,15 +2940,12 @@ class _HomePageState extends State<HomePage> {
         .toList();
 
     // 显示批量下载设置对话框
-    final result = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (context) => TorrentDownloadDialog(
-        itemCount: selectedItems.length,
-        includesPigGo: _currentSite?.siteType == SiteType.piggo,
-        isGazelleSite:
-            _currentSite?.siteType.supportsGazelleDownloadToken ?? false,
-      ),
-    );
+    final result = await TorrentDownloadDialog(
+      itemCount: selectedItems.length,
+      includesPigGo: _currentSite?.siteType == SiteType.piggo,
+      isGazelleSite:
+          _currentSite?.siteType.supportsGazelleDownloadToken ?? false,
+    ).show(context);
 
     if (result == null) return; // 用户取消了
 
@@ -3032,7 +3073,7 @@ class _HomePageState extends State<HomePage> {
         });
 
         if (result.displayPath != null) {
-          NotificationHelper.showInfo(
+          NotificationHelper.showSuccess(
             context,
             result.usedZipFallback
                 ? '批量下载完成，已保存到: ${result.displayPath}'
@@ -3167,7 +3208,7 @@ class _HomePageState extends State<HomePage> {
 
       if (batchProgress.failureCount == 0) {
         _closeBatchProgress();
-        NotificationHelper.showInfo(
+        NotificationHelper.showSuccess(
           context,
           message,
           duration: const Duration(seconds: 2),

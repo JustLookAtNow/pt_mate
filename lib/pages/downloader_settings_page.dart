@@ -1,3 +1,6 @@
+import '../widgets/pigeon_notice.dart';
+import '../widgets/pigeon_dropdown.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -166,7 +169,7 @@ class _DownloaderSettingsPageState extends State<DownloaderSettingsPage> {
 
   Future<void> _testDefault() async {
     if (_defaultId == null) {
-      NotificationHelper.showError(context, '请先设置默认下载器');
+      NotificationHelper.showWarning(context, '请先设置默认下载器');
       return;
     }
     final config = _downloaderConfigs.firstWhere((c) => c.id == _defaultId);
@@ -180,7 +183,7 @@ class _DownloaderSettingsPageState extends State<DownloaderSettingsPage> {
       );
       if ((pwd ?? '').isEmpty) {
         if (!mounted) return;
-        NotificationHelper.showError(context, '请先保存密码');
+        NotificationHelper.showWarning(context, '请先保存密码');
         return;
       }
 
@@ -191,10 +194,10 @@ class _DownloaderSettingsPageState extends State<DownloaderSettingsPage> {
       );
 
       if (!mounted) return;
-      NotificationHelper.showInfo(context, '✅ 连接成功');
+      NotificationHelper.showSuccess(context, '连接成功');
     } catch (e) {
       if (!mounted) return;
-      NotificationHelper.showError(context, '❌ 连接失败：$e');
+      NotificationHelper.showError(context, '连接失败：$e');
     }
   }
 
@@ -464,7 +467,7 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
     final user = _userCtrl.text.trim();
     final pwd = _pwdCtrl.text.trim();
     if (name.isEmpty || host.isEmpty || port == null || user.isEmpty) {
-      NotificationHelper.showInfo(context, '请完整填写名称、主机、端口、用户名');
+      NotificationHelper.showWarning(context, '请完整填写名称、主机、端口、用户名');
       return;
     }
     final id =
@@ -623,7 +626,7 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
                     ),
                     const SizedBox(height: 16),
                     // 下载器类型选择
-                    DropdownButtonFormField<DownloaderType>(
+                    PigeonDropdown<DownloaderType>(
                       initialValue: _selectedType,
                       decoration: const InputDecoration(labelText: '下载器类型'),
                       items: DownloaderType.values.map((type) {
@@ -633,7 +636,12 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
                             children: [
                               DownloaderUtils.getDownloaderIcon(type),
                               const SizedBox(width: 12),
-                              Text(type.displayName),
+                              Flexible(
+                                child: Text(
+                                  type.displayName,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
                             ],
                           ),
                         );
@@ -790,52 +798,12 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
                           return const SizedBox(height: 16);
                         },
                       ),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _testOk == true
-                              ? Theme.of(context).colorScheme.primaryContainer
-                              : Theme.of(context).colorScheme.errorContainer,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: _testOk == true
-                                ? Theme.of(context).colorScheme.primary
-                                : Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              _testOk == true
-                                  ? Icons.check_circle
-                                  : Icons.error_outline,
-                              size: 18,
-                              color: _testOk == true
-                                  ? Theme.of(context).colorScheme.primary
-                                  : Theme.of(context).colorScheme.error,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _testMsg!,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: _testOk == true
-                                      ? Theme.of(context)
-                                            .colorScheme
-                                            .onPrimaryContainer
-                                      : Theme.of(context)
-                                            .colorScheme
-                                            .onErrorContainer,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                      PigeonNotice(
+                        kind: _testOk == true
+                            ? NoticeKind.success
+                            : NoticeKind.error,
+                        message: _testMsg!,
+                        onDismiss: () => setState(() => _testMsg = null),
                       ),
                     ],
                   ],
@@ -947,10 +915,11 @@ class _QbCategoriesTagsDialogState extends State<_QbCategoriesTagsDialog> {
       _error = null;
     });
     try {
-      final cats = await DownloaderService.instance.getCategories(
+      final paths = await DownloaderService.instance.getCategoryPaths(
         config: widget.config,
         password: widget.password,
       );
+      final cats = paths.keys.toList();
       final tags = await DownloaderService.instance.getTags(
         config: widget.config,
         password: widget.password,
@@ -965,6 +934,7 @@ class _QbCategoriesTagsDialogState extends State<_QbCategoriesTagsDialog> {
       await StorageService.instance.saveDownloaderCategories(
         widget.config.id,
         cats,
+        paths: paths,
       );
       await StorageService.instance.saveDownloaderTags(widget.config.id, tags);
     } catch (e) {

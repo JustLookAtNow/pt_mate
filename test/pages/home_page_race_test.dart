@@ -370,6 +370,26 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 
+  testWidgets('小屏刷新失败在筛选下方重试并恢复列表', (tester) async {
+    final appState = _FakeAppState(_site('site-a', '站点 A'));
+    final search = _FakeHomeSearchExecutor();
+    await _pumpHome(tester, appState, search);
+    search.invocations.single.completeError(Exception('连接超时'));
+    await tester.pumpAndSettle();
+    expect(find.text('连接超时'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('刷新失败')).dy,
+      greaterThan(tester.getBottomLeft(find.byType(TagFilterBar)).dy),
+    );
+    await tester.tap(find.text('重试'));
+    await _pumpUntil(tester, () => search.invocations.length == 2);
+    expect(search.invocations.last.pageNumber, 1);
+    search.invocations.last.complete(items: [_item('visible', '恢复内容')]);
+    await tester.pumpAndSettle();
+    expect(find.text('刷新失败'), findsNothing);
+    expect(find.text('恢复内容'), findsOneWidget);
+  });
+
   testWidgets('分页请求固定使用下一页页码并追加到当前结果', (tester) async {
     final appState = _FakeAppState(_site('site-a', '站点 A'));
     final search = _FakeHomeSearchExecutor();

@@ -43,6 +43,8 @@ class StorageKeys {
   static String downloaderPasswordKey(String id) => 'downloader.password.$id';
   static String downloaderPasswordFallbackKey(String id) =>
       'downloader.password.fallback.$id';
+  static String downloaderCategoryPathsKey(String id) =>
+      'downloader.categoryPaths.$id';
   static String downloaderCategoriesKey(String id) =>
       'downloader.categories.$id';
   static String downloaderTagsKey(String id) => 'downloader.tags.$id';
@@ -5797,13 +5799,27 @@ class StorageService {
   // 下载器分类与标签的本地缓存
   Future<void> saveDownloaderCategories(
     String id,
-    List<String> categories,
-  ) async {
+    List<String> categories, {
+    Map<String, String> paths = const {},
+  }) async {
     final prefs = await _prefs;
+    await prefs.setString(
+      StorageKeys.downloaderCategoryPathsKey(id),
+      jsonEncode(paths),
+    );
     await prefs.setStringList(
       StorageKeys.downloaderCategoriesKey(id),
       categories,
     );
+  }
+
+  Future<Map<String, String>> loadDownloaderCategoryPaths(String id) async {
+    final json = (await _prefs).getString(
+      StorageKeys.downloaderCategoryPathsKey(id),
+    );
+    return json == null
+        ? {}
+        : Map<String, String>.from(jsonDecode(json) as Map);
   }
 
   Future<List<String>> loadDownloaderCategories(String id) async {

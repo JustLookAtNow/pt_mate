@@ -1,3 +1,5 @@
+import '../widgets/pigeon_notice.dart';
+import '../widgets/pigeon_dropdown.dart';
 import '../widgets/pigeon_search_field.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -301,7 +303,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         ..addAll(siteIds);
     });
     try {
-      await SiteHealthRefreshService.instance.refreshAllSites(
+      final results = await SiteHealthRefreshService.instance.refreshAllSites(
         force: true,
         onStatus: (siteId, status) {
           if (!mounted) return;
@@ -318,7 +320,19 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         _batchRefreshingSiteIds.clear();
       });
       if (showNotification) {
-        NotificationHelper.showInfo(context, '站点信息获取完成');
+        final failures = results.values
+            .where((status) => !status.ok && !status.notApplicable)
+            .length;
+        if (failures > 0) {
+          NotificationHelper.showError(
+            context,
+            '$failures 个站点刷新失败',
+            detail: '请检查站点连接或登录状态',
+            action: (label: '重试', onPressed: _runHealthCheck),
+          );
+        } else {
+          NotificationHelper.showSuccess(context, '站点信息获取完成');
+        }
       }
     } catch (e) {
       if (!mounted) return;
@@ -327,7 +341,12 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         _batchRefreshingSiteIds.clear();
       });
       if (showNotification) {
-        NotificationHelper.showError(context, '刷新失败: $e');
+        NotificationHelper.showError(
+          context,
+          '刷新失败',
+          detail: e.toString(),
+          action: (label: '重试', onPressed: _runHealthCheck),
+        );
       }
     }
   }
@@ -340,7 +359,10 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       await appState.setActiveSite(siteId);
       setState(() => _activeSiteId = siteId);
       if (mounted) {
-        NotificationHelper.showInfo(context, '已切换活跃站点');
+        NotificationHelper.showInfo(
+          context,
+          '已切换到 ${appState.site?.name ?? '当前站点'}',
+        );
         // 切换站点成功后跳转回首页
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
@@ -381,7 +403,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         await StorageService.instance.deleteSiteConfig(site.id);
         await _loadSites();
         if (mounted) {
-          NotificationHelper.showInfo(context, '站点已删除');
+          NotificationHelper.showSuccess(context, '站点已删除');
         }
       } catch (e) {
         if (mounted) {
@@ -655,7 +677,17 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       }
 
       if (!mounted) return;
-      NotificationHelper.showInfo(context, '站点已刷新');
+      final result = _healthStatuses[site.id];
+      if (result != null && !result.ok && !result.notApplicable) {
+        NotificationHelper.showError(
+          context,
+          '刷新失败',
+          detail: result.message ?? '无法连接 ${site.name}',
+          action: (label: '重试', onPressed: () => _refreshSingleSite(site)),
+        );
+      } else {
+        NotificationHelper.showSuccess(context, '站点已刷新');
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -663,7 +695,12 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         });
       }
       if (!mounted) return;
-      NotificationHelper.showError(context, '刷新失败: $e');
+      NotificationHelper.showError(
+        context,
+        '刷新失败',
+        detail: e.toString(),
+        action: (label: '重试', onPressed: () => _refreshSingleSite(site)),
+      );
     }
   }
 
@@ -1412,7 +1449,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       await StorageService.instance.saveSiteConfigs(
         _sites.map((site) => site.copyWith(apiKey: null)).toList(),
       );
-      if (mounted) NotificationHelper.showInfo(context, '已保存自定义排序');
+      if (mounted) NotificationHelper.showSuccess(context, '已保存自定义排序');
     } catch (e) {
       if (mounted) NotificationHelper.showError(context, '保存失败: $e');
     } finally {
@@ -1663,7 +1700,7 @@ class _CategoryEditDialogState extends State<_CategoryEditDialog> {
             final name = _nameController.text.trim();
             final parameters = _parametersController.text.trim();
             if (name.isEmpty || parameters.isEmpty) {
-              NotificationHelper.showError(context, '请填写完整信息');
+              NotificationHelper.showWarning(context, '请填写完整信息');
               return;
             }
             final result = widget.category.copyWith(
@@ -1683,7 +1720,14 @@ class SiteEditPage extends StatefulWidget {
   final SiteConfig? site;
   final VoidCallback? onSaved;
 
-  const SiteEditPage({super.key, this.site, this.onSaved});
+  final bool openLogin;
+
+  const SiteEditPage({
+    super.key,
+    this.site,
+    this.onSaved,
+    this.openLogin = false,
+  });
 
   @override
   State<SiteEditPage> createState() => _SiteEditPageState();
@@ -1722,7 +1766,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
   void initState() {
     super.initState();
 
-    _loadPresetSites();
+    final presets = _loadPresetSites();
 
     // 添加预设站点搜索监听器
     _presetSearchController.addListener(_filterPresetSites);
@@ -1746,8 +1790,15 @@ class _SiteEditPageState extends State<SiteEditPage> {
           ? Color(widget.site!.siteColor!)
           : null;
 
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _checkCookieCloudUpdateOnOpen();
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (widget.openLogin &&
+            (Platform.isAndroid || Platform.isIOS) &&
+            _selectedSiteType?.usesCookieAuthentication == true) {
+          await presets;
+          if (mounted) await _openWebLogin();
+        } else {
+          await _checkCookieCloudUpdateOnOpen();
+        }
       });
     }
   }
@@ -2070,7 +2121,13 @@ class _SiteEditPageState extends State<SiteEditPage> {
       // Cookie认证站点需要Cookie
       if (_savedCookie == null || _savedCookie!.isEmpty) {
         if (mounted) {
-          NotificationHelper.showError(context, '请先完成登录获取Cookie');
+          NotificationHelper.showWarning(
+            context,
+            '请先完成登录获取Cookie',
+            action: Platform.isAndroid || Platform.isIOS
+                ? (label: '去登录', onPressed: _openWebLogin)
+                : null,
+          );
         }
         return;
       }
@@ -2078,7 +2135,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
       // 其他类型需要API Key
       if (_apiKeyController.text.trim().isEmpty) {
         if (mounted) {
-          NotificationHelper.showError(context, '请先填写API Key');
+          NotificationHelper.showWarning(context, '请先填写API Key');
         }
         return;
       }
@@ -2096,7 +2153,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
       });
 
       if (mounted) {
-        NotificationHelper.showInfo(
+        NotificationHelper.showSuccess(
           context,
           '已成功加载 ${categories.length} 个分类配置',
         );
@@ -2392,7 +2449,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
       }
 
       if (mounted) {
-        NotificationHelper.showInfo(
+        NotificationHelper.showSuccess(
           context,
           widget.site != null ? '站点已更新' : '站点已添加',
         );
@@ -2628,8 +2685,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
                   ],
                 ),
                 const Text('网站类型'), const SizedBox(height: 6),
-                DropdownButtonFormField<SiteType>(
-                  isExpanded: true,
+                PigeonDropdown<SiteType>(
                   initialValue: _selectedSiteType,
                   items: SiteType.values
                       // 已保存的 Web 站点仍需保留当前项，避免编辑页的
@@ -2760,8 +2816,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
                         ),
                       );
 
-                      return DropdownButtonFormField<String>(
-                        isExpanded: true,
+                      return PigeonDropdown<String>(
                         initialValue: _selectedTemplateUrl,
                         items: template.baseUrls.map((url) {
                           return DropdownMenuItem<String>(
@@ -3249,31 +3304,10 @@ class _SiteEditPageState extends State<SiteEditPage> {
               // 错误信息
               if (_error != null) ...[
                 const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.errorContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.error_outline,
-                        color: Theme.of(context).colorScheme.onErrorContainer,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          _error!,
-                          style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onErrorContainer,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                PigeonNotice(
+                  kind: NoticeKind.error,
+                  message: _error!,
+                  onDismiss: () => setState(() => _error = null),
                 ),
               ],
             ],

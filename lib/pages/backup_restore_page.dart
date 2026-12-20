@@ -1,3 +1,5 @@
+import '../widgets/pigeon_notice.dart';
+
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -384,36 +386,12 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                   ],
                   if (errorMessage != null) ...[
                     const SizedBox(height: 16),
-                    Container(
+                    PigeonNotice(
                       key: errorKey,
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.error_outline,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onErrorContainer,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              errorMessage!,
-                              style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onErrorContainer,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      kind: NoticeKind.error,
+                      message: errorMessage!,
+                      onDismiss: () =>
+                          setDialogState(() => errorMessage = null),
                     ),
                   ],
                 ],
@@ -730,7 +708,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                                 backupFiles.removeAt(index);
                               });
                               if (context.mounted) {
-                                NotificationHelper.showInfo(
+                                NotificationHelper.showSuccess(
                                   context,
                                   '已删除 $fileName',
                                   duration: const Duration(seconds: 3),
@@ -1016,49 +994,20 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
             // WebDAV状态显示
             if (_webdavStatusMessage != null) ...[
               const SizedBox(height: 16),
-              Card(
-                color: _isWebDAVError
-                    ? Theme.of(context).colorScheme.errorContainer
-                    : Theme.of(context).colorScheme.primaryContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Row(
-                    children: [
-                      if (_isWebDAVLoading)
-                        const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      else
-                        Icon(
-                          _isWebDAVError ? Icons.error : Icons.check_circle,
-                          color: _isWebDAVError
-                              ? Theme.of(context).colorScheme.onErrorContainer
-                              : Theme.of(context)
-                                    .colorScheme
-                                    .onPrimaryContainer,
-                        ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _webdavStatusMessage!,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                color: _isWebDAVError
-                                    ? Theme.of(context)
-                                          .colorScheme
-                                          .onErrorContainer
-                                    : Theme.of(context)
-                                          .colorScheme
-                                          .onPrimaryContainer,
-                              ),
-                        ),
-                      ),
-                    ],
+              if (_isWebDAVLoading)
+                ListTile(
+                  leading: const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
+                  title: Text(_webdavStatusMessage!),
+                )
+              else
+                PigeonNotice(
+                  kind: _isWebDAVError ? NoticeKind.error : NoticeKind.success,
+                  message: _webdavStatusMessage!,
+                  onDismiss: () => setState(() => _webdavStatusMessage = null),
                 ),
-              ),
             ],
 
             const SizedBox(height: 32),
@@ -1114,49 +1063,20 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
             // 状态显示
             if (_statusMessage != null) ...[
               const SizedBox(height: 24),
-              Card(
-                color: _isError
-                    ? Theme.of(context).colorScheme.errorContainer
-                    : Theme.of(context).colorScheme.primaryContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Row(
-                    children: [
-                      if (_isLoading)
-                        const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      else
-                        Icon(
-                          _isError ? Icons.error : Icons.check_circle,
-                          color: _isError
-                              ? Theme.of(context).colorScheme.onErrorContainer
-                              : Theme.of(context)
-                                    .colorScheme
-                                    .onPrimaryContainer,
-                        ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _statusMessage!,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                color: _isError
-                                    ? Theme.of(context)
-                                          .colorScheme
-                                          .onErrorContainer
-                                    : Theme.of(context)
-                                          .colorScheme
-                                          .onPrimaryContainer,
-                              ),
-                        ),
-                      ),
-                    ],
+              if (_isLoading)
+                ListTile(
+                  leading: const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
+                  title: Text(_statusMessage!),
+                )
+              else
+                PigeonNotice(
+                  kind: _isError ? NoticeKind.error : NoticeKind.success,
+                  message: _statusMessage!,
+                  onDismiss: () => setState(() => _statusMessage = null),
                 ),
-              ),
             ],
           ],
         ),

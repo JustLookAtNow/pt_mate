@@ -1,3 +1,5 @@
+import '../widgets/pigeon_notice.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 
@@ -685,15 +687,12 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
         ),
         confirm: (previewUrl) async {
           if (!mounted) return null;
-          return showDialog<Map<String, dynamic>>(
-            context: context,
-            builder: (_) => TorrentDownloadDialog(
-              torrentName: widget.torrentItem.name,
-              downloadUrl: previewUrl,
-              includesPigGo: siteType == SiteType.piggo,
-              isGazelleSite: siteType?.supportsGazelleDownloadToken ?? false,
-            ),
-          );
+          return TorrentDownloadDialog(
+            torrentName: widget.torrentItem.name,
+            downloadUrl: previewUrl,
+            includesPigGo: siteType == SiteType.piggo,
+            isGazelleSite: siteType?.supportsGazelleDownloadToken ?? false,
+          ).show(context);
         },
       );
       if (confirmed == null || !mounted) return;
@@ -714,7 +713,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
         if (mounted && savedPath != null) {
           await Future.delayed(const Duration(milliseconds: 100));
           if (mounted) {
-            NotificationHelper.showInfo(context, '种子文件已保存到: $savedPath');
+            NotificationHelper.showSuccess(context, '种子文件已保存到: $savedPath');
           }
         }
       } else {
@@ -754,7 +753,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
           // 添加短暂延迟，确保对话框完全关闭后再显示SnackBar
           await Future.delayed(const Duration(milliseconds: 100));
           if (mounted) {
-            NotificationHelper.showInfo(
+            NotificationHelper.showSuccess(
               context,
               '已成功发送"${widget.torrentItem.name}"到 ${clientConfig.name}',
             );
@@ -1881,56 +1880,23 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
 
         // WebView错误显示
         if (_webViewError != null)
-          Container(
-            margin: const EdgeInsets.all(16),
+          Padding(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.errorContainer,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      color: Theme.of(context).colorScheme.onErrorContainer,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '网页加载失败',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.onErrorContainer,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _webViewError!,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _webViewError = null;
-                          _webViewLoading = true;
-                        });
-                        _webViewController?.reload();
-                      },
-                      child: Text('重试'),
-                    ),
-                  ],
-                ),
-              ],
+            child: PigeonNotice(
+              kind: NoticeKind.error,
+              message: '网页加载失败',
+              detail: _webViewError,
+              onDismiss: () => setState(() => _webViewError = null),
+              action: (
+                label: '重试',
+                onPressed: () {
+                  setState(() {
+                    _webViewError = null;
+                    _webViewLoading = true;
+                  });
+                  _webViewController?.reload();
+                },
+              ),
             ),
           ),
 

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../utils/notification_helper.dart';
+
 import '../models/app_models.dart';
 import '../models/home_search_request.dart';
 import '../services/theme/app_tokens.dart';
@@ -109,8 +111,7 @@ class _HomeSearchDialogState extends State<HomeSearchDialog> {
       });
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('更新聚合搜索设置失败，请重试')));
+      NotificationHelper.showError(context, '更新聚合搜索设置失败，请重试');
     } finally {
       if (mounted) {
         setState(() => _isConfiguringAggregate = false);

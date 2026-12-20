@@ -82,11 +82,11 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
     final portStr = _portController.text.trim();
 
     if (host.isEmpty) {
-      NotificationHelper.showError(context, '请先填写服务器地址');
+      NotificationHelper.showWarning(context, '请先填写服务器地址');
       return;
     }
     if (portStr.isEmpty) {
-      NotificationHelper.showError(context, '请先填写端口号');
+      NotificationHelper.showWarning(context, '请先填写端口号');
       return;
     }
 

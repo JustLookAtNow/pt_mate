@@ -156,7 +156,28 @@ class ThemeManager extends ChangeNotifier {
       outlineVariant: ink.withValues(alpha: .18),
     );
     const label = TextStyle(fontWeight: FontWeight.w700, fontSize: 15);
+    final menuShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: colorScheme.outlineVariant),
+    );
     return ThemeData(
+      popupMenuTheme: PopupMenuThemeData(
+        color: paper,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: shadow,
+        shape: menuShape,
+        elevation: 6,
+        position: PopupMenuPosition.under,
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(paper),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shadowColor: WidgetStatePropertyAll(shadow),
+          elevation: const WidgetStatePropertyAll(6),
+          shape: WidgetStatePropertyAll(menuShape),
+        ),
+      ),
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: background,

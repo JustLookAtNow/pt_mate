@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../utils/notification_helper.dart';
+
 import '../widgets/app_accent.dart';
 
 class SecureStorageRecoveryPage extends StatelessWidget {
@@ -65,8 +67,7 @@ class SecureStorageRecoveryPage extends StatelessWidget {
       await onDiscardLegacyData!();
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('无法重置旧安全数据，请重试或恢复备份。')));
+      NotificationHelper.showError(context, '无法重置旧安全数据，请重试或恢复备份。');
     }
   }
 
