@@ -749,8 +749,7 @@ class MTeamAppState extends State<MTeamApp> with WidgetsBindingObserver {
       providers: [
         ChangeNotifierProvider.value(value: _appState),
         ChangeNotifierProvider(
-          create: (_) =>
-              ThemeManager(StorageService.instance)..initializeDynamicColor(),
+          create: (_) => ThemeManager(StorageService.instance),
         ),
         ChangeNotifierProvider(
           create: (_) => DisplaySettingsManager(StorageService.instance),
@@ -2195,10 +2194,10 @@ class _HomePageState extends State<HomePage> {
     final appState = context.read<AppState>();
     final activeSiteId = appState.site?.id ?? '';
 
-    final selectedSiteId = await showDialog<String>(
-      context: context,
-      builder: (context) =>
-          SiteSelectionDialog(sites: sitesData, activeSiteId: activeSiteId),
+    final selectedSiteId = await SiteSelectionDialog.show(
+      context,
+      sites: sitesData,
+      activeSiteId: activeSiteId,
     );
 
     if (selectedSiteId != null && selectedSiteId != activeSiteId && mounted) {

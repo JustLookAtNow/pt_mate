@@ -1,4 +1,4 @@
-# PT Mate · 晴空信使评审稿
+# PT Mate · 晴空评审稿
 
 每张图左侧是小屏，右侧是大屏。对照[原始设计语言](../home/README.md)与[拟定规范](../../AGENTS.md)。本轮重点是页面布局与操作层级，海报、统计、评论和窗口控件均为示意。生成图中不同页面的页头高度、样例数字及部分文字存在差异，实际数据与功能以应用为准。
 
@@ -30,6 +30,12 @@ Remove all foreground elements from this image and recompose as one uninterrupte
 Create one 16:9 wide atmospheric midnight version of this cloud background alone, gradient dark indigo sky, tiny glittering stars, small crescent moon upper right, layered 3D plush blue violet clouds at lower edges. Dark center. No bird, no trail, no airplane, no text, no icons, no divider, no UI.
 
 </details>
+
+## 切换站点与设置
+
+[移动端网格与列表](site-switch-mobile.png) · [桌面端站点选择](site-switch-desktop.png) · [设置页昼夜对照](settings-appearance.png)
+
+设置稿中的主题名已简化为晴空、蓝天、月夜。自动切换默认开启，跟随系统深色模式，无固定时段。
 
 ## 首页
 

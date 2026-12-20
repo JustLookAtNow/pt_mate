@@ -585,6 +585,20 @@ void main() {
     },
   );
 
+  test('备份恢复保留主题和跟随系统深色模式的选择', () async {
+    final storage = StorageService.instance;
+    final service = BackupService(storage);
+    await storage.saveThemeMode('blue');
+    await storage.saveFollowSystemDark(false);
+    final backup = await service.createBackup();
+    await storage.saveThemeMode('moon');
+    await storage.saveFollowSystemDark(true);
+    final result = await service.restoreBackup(backup);
+    expect(result.success, isTrue, reason: result.message);
+    expect(await storage.loadThemeMode(), 'blue');
+    expect(await storage.loadFollowSystemDark(), isFalse);
+  });
+
   test('自动站点标签开关默认关闭，重新读取时保留保存值', () async {
     final storage = StorageService.instance;
     expect(await storage.loadAutoAddSiteTag(), isFalse);

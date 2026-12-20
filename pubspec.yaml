@@ -44,7 +44,6 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   intl: ^0.20.2
   http_parser: ^4.1.0
-  dynamic_color: ^2.1.0
   flutter_colorpicker: ^1.1.0
   url_launcher: ^6.3.3
   package_info_plus: ^10.2.2

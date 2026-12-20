@@ -148,11 +148,9 @@ class BackupService {
     data['downloaderPasswords'] = downloaderPasswords;
 
     // 收集用户偏好设置
-    data['userPreferences'] = {
-      'blueSky': await _storageService.loadBlueSky(),
-      'themeMode': await _storageService.loadThemeMode(),
-      'dynamicColor': await _storageService.loadUseDynamicColor(),
-      'seedColor': await _storageService.loadSeedColor(),
+    data['userPreferences'] = <String, dynamic>{
+      'followSystemDark': await _storageService.loadFollowSystemDark(),
+      'themeMode': await _storageService.loadThemeMode() ?? 'sunny',
       'autoLoadImages': await _storageService.loadAutoLoadImages(),
       'torrentSwipeMode': (await _storageService.loadTorrentSwipeMode()).name,
       'defaultDownloadSettings': {
@@ -511,7 +509,7 @@ class BackupService {
         if (value != null) snapshot[destination] = value;
       }
 
-      copyIfPresent('blueSky', 'blueSky');
+      copyIfPresent('followSystemDark', 'followSystemDark');
       copyIfPresent('themeMode', 'themeMode');
       copyIfPresent('dynamicColor', 'dynamicColor');
       copyIfPresent('seedColor', 'seedColor');

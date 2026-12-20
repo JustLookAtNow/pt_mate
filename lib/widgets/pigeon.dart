@@ -2,24 +2,35 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/theme/app_tokens.dart';
+import '../services/theme/theme_manager.dart';
 import '../utils/screen_utils.dart';
 
 /// 关于页使用全景，页头按比例裁切云层。
 class PigeonSky extends StatelessWidget {
-  const PigeonSky({super.key, this.header = false});
+  const PigeonSky({super.key, this.header = false, this.preview});
+  final PigeonTheme? preview;
   final bool header;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final night = theme.brightness == Brightness.dark;
+    final night = preview == null
+        ? theme.brightness == Brightness.dark
+        : preview == PigeonTheme.moon;
+    final blue = preview == null
+        ? theme.extension<PigeonPalette>()?.blue == true
+        : preview == PigeonTheme.blue;
     Widget clouds = Image.asset(
       night ? 'assets/pigeon/night.webp' : 'assets/pigeon/dawn.webp',
       fit: BoxFit.cover,
-      alignment: header ? Alignment(0, night ? -.79 : .44) : Alignment.center,
+      alignment: header
+          ? Alignment(0, night ? -.79 : .44)
+          : preview != null && night
+          ? Alignment.centerRight
+          : Alignment.center,
       excludeFromSemantics: true,
     );
-    if (!night && theme.extension<PigeonPalette>()?.blue == true) {
+    if (!night && blue) {
       // Map the warm sky to blue while keeping the clouds white.
       clouds = ColorFiltered(
         colorFilter: const ColorFilter.matrix([
@@ -233,4 +244,25 @@ class PigeonHeader extends StatelessWidget implements PreferredSizeWidget {
           : null,
     );
   }
+}
+
+/// 金色勾选标记与连接状态独立显示。
+class PigeonCheck extends StatelessWidget {
+  const PigeonCheck({super.key, this.size = 20});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: const BoxDecoration(
+      shape: BoxShape.circle,
+      color: PigeonPalette.gold,
+    ),
+    child: Icon(
+      Icons.check_rounded,
+      size: size * .82,
+      color: PigeonPalette.ink,
+    ),
+  );
 }
