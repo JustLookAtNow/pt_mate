@@ -292,14 +292,14 @@ class _WebLoginWidgetState extends State<WebLoginWidget> {
             _loginSuccess = true;
           });
           if (closeAfter) {
-            NotificationHelper.showInfo(
+            NotificationHelper.showSuccess(
               context,
               'Cookie 获取成功！',
               duration: const Duration(seconds: 3),
             );
             Navigator.of(context).pop();
           } else {
-            NotificationHelper.showInfo(
+            NotificationHelper.showSuccess(
               context,
               'Cookie 获取成功！如有二次验证请继续操作，完成后请手动关闭此页面',
               duration: const Duration(seconds: 5),

@@ -1,3 +1,5 @@
+import 'pigeon_search_field.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/app_models.dart';
@@ -113,16 +115,11 @@ class _CategoryFilterDialogState extends State<CategoryFilterDialog> {
           children: [
             Text('搜索关键词', style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
-            TextField(
-              key: const ValueKey('search-keyword-field'),
+            PigeonSearchField(
+              fieldKey: const ValueKey('search-keyword-field'),
               controller: _keywordController,
+              hint: '输入关键词（可选）',
               autofocus: true,
-              onTapOutside: (event) => FocusScope.of(context).unfocus(),
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                hintText: '输入关键词（可选）',
-                isDense: true,
-              ),
             ),
             const SizedBox(height: 16),
             Text('选择分类', style: Theme.of(context).textTheme.titleSmall),

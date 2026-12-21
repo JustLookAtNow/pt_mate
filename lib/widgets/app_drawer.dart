@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'pigeon.dart';
 import '../pages/download_tasks_page.dart';
 import '../pages/server_settings_page.dart';
 import '../pages/settings_page.dart';
 import '../pages/about_page.dart';
 import '../app.dart';
+import '../services/theme/app_tokens.dart';
 
 class AppDrawer extends StatelessWidget {
   static const double _itemVerticalMargin = 2;
@@ -13,12 +15,14 @@ class AppDrawer extends StatelessWidget {
   final VoidCallback? onSettingsChanged;
   final String? currentRoute;
   final bool isFixedSidebar;
+  final bool subpage;
 
   const AppDrawer({
     super.key,
     this.onSettingsChanged,
     this.currentRoute,
     this.isFixedSidebar = false,
+    this.subpage = false,
   });
 
   @override
@@ -45,6 +49,10 @@ class AppDrawer extends StatelessWidget {
             onTap: () {
               if (!isFixedSidebar) {
                 Navigator.of(context).pop();
+              }
+              if (subpage && currentRoute == '/') {
+                Navigator.maybePop(context);
+                return;
               }
               // 如果不在主页，导航到主页
               if (currentRoute != '/home' && currentRoute != '/') {
@@ -107,6 +115,10 @@ class AppDrawer extends StatelessWidget {
             onTap: () {
               if (!isFixedSidebar) {
                 Navigator.of(context).pop();
+              }
+              if (subpage && currentRoute == '/server_settings') {
+                Navigator.maybePop(context);
+                return;
               }
               if (currentRoute != '/server_settings') {
                 if (isFixedSidebar) {
@@ -210,91 +222,53 @@ class _MobileDrawerHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final start = colors.brightness == Brightness.dark
-        ? Color.lerp(colors.primaryContainer, colors.primary, 0.24)!
-        : Color.lerp(colors.primary, colors.onPrimary, 0.07)!;
-    final end = Color.lerp(start, Colors.black, 0.25)!;
-    final facet = Color.lerp(end, Colors.black, 0.5)!.withValues(alpha: 0.30);
-
     return SizedBox(
-      // 对齐常规手机宽度下关于页的品牌卡片，已包含状态栏区域。
       height: 160,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(colors: [start, end]),
-        ),
-        child: CustomPaint(
-          painter: _DrawerHeaderFacet(facet),
-          child: SafeArea(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const PigeonSky(header: true),
+          SafeArea(
             bottom: false,
-            minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Align(
-              alignment: AlignmentDirectional.bottomStart,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
-                  ExcludeSemantics(
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Text(
-                        'PT',
-                        textScaler: TextScaler.noScaling,
-                        style: TextStyle(
-                          color: end,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
+                  Image.asset(
+                    'assets/pigeon/bird.webp',
+                    width: 84,
+                    cacheWidth: 240,
+                    excludeFromSemantics: true,
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 8),
                   Flexible(
-                    child: Text(
-                      'PT Mate',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'PT Mate',
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        Image.asset(
+                          'assets/pigeon/trail.webp',
+                          width: 136,
+                          height: 32,
+                          fit: BoxFit.fill,
+                          excludeFromSemantics: true,
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
-}
-
-class _DrawerHeaderFacet extends CustomPainter {
-  const _DrawerHeaderFacet(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final facet = Path()
-      ..moveTo(size.width * 0.93, 0)
-      ..lineTo(size.width, 0)
-      ..lineTo(size.width, size.height)
-      ..lineTo(size.width * 0.46, size.height)
-      ..close();
-    canvas.drawPath(facet, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(_DrawerHeaderFacet oldDelegate) =>
-      color != oldDelegate.color;
 }
 
 class _DrawerItem extends StatelessWidget {
@@ -320,23 +294,21 @@ class _DrawerItem extends StatelessWidget {
         vertical: AppDrawer._itemVerticalMargin,
       ),
       child: Material(
-        color: isActive ? colorScheme.primaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
+        color: isActive ? PigeonPalette.gold : Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
           selected: isActive,
-          selectedColor: colorScheme.onPrimaryContainer,
+          selectedColor: PigeonPalette.ink,
           iconColor: colorScheme.onSurfaceVariant,
           textColor: colorScheme.onSurface,
-          leading: Icon(
-            icon,
-            color: isActive ? colorScheme.onPrimaryContainer : null,
-          ),
+          leading: Icon(icon, color: isActive ? PigeonPalette.ink : null),
           title: Text(
             title,
             style: TextStyle(
-              fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-              color: isActive ? colorScheme.onPrimaryContainer : null,
+              fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+              color: isActive ? PigeonPalette.ink : null,
             ),
           ),
           onTap: onTap,

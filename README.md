@@ -1,3 +1,5 @@
+<img src="web/icons/Icon-192.png" width="88" alt="PT Mate">
+
 # PT Mate
 
 [简体中文](./README.zh-CN.md)
@@ -40,11 +42,19 @@ The following list is based on `assets/sites/*.json` (40 total):
 ## Screenshots
 
 <p align="center">
-  <img src="screenshots/2.png" width="800" alt="Torrent browsing in the desktop layout">
+  <img src="screenshots/2.png" width="800" alt="Desktop torrent browser">
 </p>
 <p align="center">
-  <img src="screenshots/3.png" width="300" alt="Torrent browsing in the mobile layout">
+  <img src="screenshots/3.png" width="23%" alt="Mobile torrent browser">
+  <img src="screenshots/tasks.png" width="23%" alt="Download manager">
+  <img src="screenshots/sites.png" width="23%" alt="Site list">
+  <img src="screenshots/edit.png" width="23%" alt="Site editor">
 </p>
+<p align="center">
+  <img src="screenshots/1.png" width="800" alt="About PT Mate in the moonlight theme">
+</p>
+
+Screenshots use demo data and sample covers.
 
 ## Cookie Cloud Sync & Critical Security Warning
 

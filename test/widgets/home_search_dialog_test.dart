@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pt_mate/models/app_models.dart';
 import 'package:pt_mate/models/home_search_request.dart';
+import 'package:pt_mate/services/theme/app_tokens.dart';
 import 'package:pt_mate/widgets/home_search_dialog.dart';
 
 void main() {
@@ -493,7 +494,7 @@ void main() {
             const ValueKey('home-search-selection-marker'),
           );
           final markerRect = tester.getRect(marker);
-          expect(markerRect.width, lessThanOrEqualTo(14));
+          expect(tester.getSize(marker).width, lessThanOrEqualTo(14));
           expect(tileRect.right - markerRect.right, closeTo(-4, 0.1));
           expect(markerRect.top - tileRect.top, closeTo(-4, 0.1));
           // The marker floats on the border without shifting the text.
@@ -565,7 +566,7 @@ void main() {
         );
         expect(
           material.color,
-          theme.colorScheme.primary.withValues(alpha: 0.12),
+          Color.lerp(theme.colorScheme.surface, PigeonPalette.gold, .17),
         );
         expect(tester.takeException(), isNull);
       });

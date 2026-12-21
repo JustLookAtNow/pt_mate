@@ -82,11 +82,11 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
     final portStr = _portController.text.trim();
 
     if (host.isEmpty) {
-      NotificationHelper.showError(context, '请先填写服务器地址');
+      NotificationHelper.showWarning(context, '请先填写服务器地址');
       return;
     }
     if (portStr.isEmpty) {
-      NotificationHelper.showError(context, '请先填写端口号');
+      NotificationHelper.showWarning(context, '请先填写端口号');
       return;
     }
 
@@ -303,8 +303,6 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                               decoration: const InputDecoration(
                                 labelText: '服务器地址',
                                 hintText: '例如 127.0.0.1 或 proxy.com',
-                                border: OutlineInputBorder(),
-                                isDense: true,
                               ),
                               validator: (val) {
                                 if (val == null || val.trim().isEmpty) {
@@ -323,8 +321,6 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                               decoration: const InputDecoration(
                                 labelText: '端口',
                                 hintText: '7890',
-                                border: OutlineInputBorder(),
-                                isDense: true,
                               ),
                               validator: (val) {
                                 if (val == null || val.trim().isEmpty) {
@@ -346,8 +342,6 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                         decoration: const InputDecoration(
                           labelText: '用户名 (可选)',
                           hintText: '仅在代理需要身份验证时填写',
-                          border: OutlineInputBorder(),
-                          isDense: true,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -357,8 +351,6 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                         decoration: InputDecoration(
                           labelText: '密码 (可选)',
                           hintText: '仅在代理需要身份验证时填写',
-                          border: const OutlineInputBorder(),
-                          isDense: true,
                           suffixIcon: IconButton(
                             icon: Icon(
                               _obscurePassword
@@ -421,7 +413,6 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                               decoration: const InputDecoration(
                                 hintText:
                                     '例如:\n*.local\nmyvps-tracker.com\n10.20.*',
-                                border: OutlineInputBorder(),
                               ),
                             ),
                           ],

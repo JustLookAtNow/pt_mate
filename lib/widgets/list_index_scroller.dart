@@ -22,7 +22,7 @@ class ListIndexScroller {
   static const double topInsetRatio = 0.1;
 
   /// 滚动到 [index]，使该条目位于视口顶部约 10% 处。
-  Future<void> scrollToIndex(int index) async {
+  Future<void> scrollToIndex(int index, {int columns = 1}) async {
     if (!controller.hasClients || index < 0) return;
 
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
@@ -49,7 +49,7 @@ class ListIndexScroller {
       final firstContentY = position.pixels + firstScreenY;
       final targetTop =
           firstContentY +
-          (index - firstIndex) * avgHeight -
+          (index ~/ columns - firstIndex ~/ columns) * avgHeight -
           position.viewportDimension * topInsetRatio;
       final clamped = targetTop.clamp(
         position.minScrollExtent,

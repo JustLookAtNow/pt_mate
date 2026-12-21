@@ -1,17 +1,16 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+
+import '../widgets/pigeon_notice.dart';
+import 'screen_utils.dart';
 
 class NotificationHelper {
   static const Duration _showAnimationDuration = Duration(milliseconds: 220);
   static const Duration _hideAnimationDuration = Duration(milliseconds: 180);
-  static const double _horizontalMargin = 16;
-  static const double _topSpacing = 12;
+  // 64 logical pixels at 160 dpi is roughly one centimetre.
+  static const double _mobileLift = 64;
   static const double _maxWidth = 520;
-  static const double _dismissVelocity = 260;
-  static const int _maxMessageLines = 4;
-  static final BorderRadius _borderRadius = BorderRadius.circular(18);
 
   static OverlayEntry? _currentEntry;
   static _NotificationHandle? _currentHandle;
@@ -22,57 +21,61 @@ class NotificationHelper {
     BuildContext context,
     String message, {
     Duration? duration,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    _show(
-      context: context,
-      message: message,
-      duration: duration ?? const Duration(seconds: 3),
-      backgroundColor: scheme.primaryContainer,
-      foregroundColor: scheme.onPrimaryContainer,
-      borderColor: scheme.onPrimaryContainer.withValues(alpha: 0.3),
-    );
-  }
-
-  static void showError(
-    BuildContext context,
-    String message, {
-    Duration? duration,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    _show(
-      context: context,
-      message: message,
-      duration: duration ?? const Duration(seconds: 4),
-      backgroundColor: scheme.errorContainer,
-      foregroundColor: scheme.onErrorContainer,
-      borderColor: scheme.onErrorContainer.withValues(alpha: 0.3),
-    );
-  }
+  }) => _show(context, message, NoticeKind.info, duration: duration);
 
   static void showSuccess(
     BuildContext context,
     String message, {
     Duration? duration,
+  }) => _show(context, message, NoticeKind.success, duration: duration);
+
+  static void showWarning(
+    BuildContext context,
+    String message, {
+    String? detail,
+    NoticeAction? action,
+    Duration? duration,
+  }) => _show(
+    context,
+    message,
+    NoticeKind.warning,
+    detail: detail,
+    action: action,
+    duration: duration,
+  );
+
+  static void showError(
+    BuildContext context,
+    String message, {
+    String? detail,
+    NoticeAction? action,
+    Duration? duration,
   }) {
-    final scheme = Theme.of(context).colorScheme;
+    // Existing call sites often pass a single "operation failed: reason" string.
+    final separator = detail == null
+        ? RegExp(r'失败[:：]').firstMatch(message)
+        : null;
+    if (separator != null) {
+      detail = message.substring(separator.end).trim();
+      message = message.substring(0, separator.end - 1);
+    }
     _show(
-      context: context,
-      message: message,
-      duration: duration ?? const Duration(seconds: 3),
-      backgroundColor: scheme.primaryContainer,
-      foregroundColor: scheme.onPrimaryContainer,
-      borderColor: scheme.primary.withValues(alpha: 0.3),
+      context,
+      message,
+      NoticeKind.error,
+      detail: detail,
+      action: action,
+      duration: duration,
     );
   }
 
-  static void _show({
-    required BuildContext context,
-    required String message,
-    required Duration duration,
-    required Color backgroundColor,
-    required Color foregroundColor,
-    required Color borderColor,
+  static void _show(
+    BuildContext context,
+    String message,
+    NoticeKind kind, {
+    String? detail,
+    NoticeAction? action,
+    Duration? duration,
   }) {
     if (!context.mounted) return;
 
@@ -89,9 +92,16 @@ class NotificationHelper {
         return _NotificationOverlay(
           handle: handle,
           message: message,
-          backgroundColor: backgroundColor,
-          foregroundColor: foregroundColor,
-          borderColor: borderColor,
+          kind: kind,
+          detail: detail,
+          action: action == null
+              ? null
+              : (
+                  label: action.label,
+                  onPressed: () {
+                    if (context.mounted) action.onPressed();
+                  },
+                ),
           onHidden: () {
             if (!identical(_currentEntry, entry)) {
               _removeEntry(entry);
@@ -131,7 +141,16 @@ class NotificationHelper {
       }
 
       _autoDismissTimer?.cancel();
-      _autoDismissTimer = Timer(duration, () {
+      final timeout =
+          duration ??
+          Duration(
+            seconds: action != null
+                ? 8
+                : kind == NoticeKind.error || kind == NoticeKind.warning
+                ? 4
+                : 3,
+          );
+      _autoDismissTimer = Timer(timeout, () {
         if (_notificationVersion != version) return;
         _dismissCurrent();
       });
@@ -220,17 +239,17 @@ class _NotificationOverlay extends StatefulWidget {
   const _NotificationOverlay({
     required this.handle,
     required this.message,
-    required this.backgroundColor,
-    required this.foregroundColor,
-    required this.borderColor,
+    required this.kind,
+    required this.detail,
+    required this.action,
     required this.onHidden,
   });
 
   final _NotificationHandle handle;
   final String message;
-  final Color backgroundColor;
-  final Color foregroundColor;
-  final Color borderColor;
+  final NoticeKind kind;
+  final String? detail;
+  final NoticeAction? action;
   final VoidCallback onHidden;
 
   @override
@@ -296,16 +315,6 @@ class _NotificationOverlayState extends State<_NotificationOverlay>
     widget.onHidden();
   }
 
-  void _handleDragEnd(DragEndDetails details) {
-    final velocity = details.velocity.pixelsPerSecond;
-    if (velocity.dx.abs() < NotificationHelper._dismissVelocity &&
-        velocity.dy.abs() < NotificationHelper._dismissVelocity) {
-      return;
-    }
-
-    unawaited(_dismiss());
-  }
-
   @override
   void dispose() {
     widget.handle.detach();
@@ -315,81 +324,52 @@ class _NotificationOverlayState extends State<_NotificationOverlay>
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox.expand(
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            NotificationHelper._horizontalMargin,
-            NotificationHelper._topSpacing,
-            NotificationHelper._horizontalMargin,
-            0,
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final maxWidth = math.min(
-                constraints.maxWidth,
-                NotificationHelper._maxWidth,
-              );
-
-              return Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: maxWidth,
-                    minHeight: 28,
-                  ),
-                  child: FadeTransition(
-                    opacity: _opacity,
-                    child: SlideTransition(
-                      position: _slide,
-                      child: GestureDetector(
-                        onPanEnd: _handleDragEnd,
-                        child: Material(
-                          key: const Key('notification_helper_toast'),
-                          color: widget.backgroundColor,
-                          elevation: 6,
-                          shadowColor: Colors.black.withValues(alpha: 0.12),
-                          clipBehavior: Clip.antiAlias,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: NotificationHelper._borderRadius,
-                            side: BorderSide(color: widget.borderColor),
+    final desktop = ScreenUtils.isLargeScreen(context);
+    final bottom =
+        !desktop &&
+        (widget.kind == NoticeKind.info || widget.kind == NoticeKind.success);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final action = widget.action;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          keyboard + (bottom ? NotificationHelper._mobileLift : 0),
+        ),
+        child: Align(
+          alignment: bottom ? Alignment.bottomCenter : Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: NotificationHelper._maxWidth,
+            ),
+            child: FadeTransition(
+              opacity: _opacity,
+              child: SlideTransition(
+                position: _slide,
+                child: SingleChildScrollView(
+                  primary: false,
+                  clipBehavior: Clip.none,
+                  child: PigeonNotice(
+                    kind: widget.kind,
+                    message: widget.message,
+                    detail: widget.detail,
+                    onDismiss: _dismiss,
+                    action: action == null
+                        ? null
+                        : (
+                            label: action.label,
+                            onPressed: () {
+                              if (_isDismissing) return;
+                              unawaited(_dismiss());
+                              action.onPressed();
+                            },
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 6,
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  widget.message,
-                                  key: const Key('notification_helper_message'),
-                                  maxLines: NotificationHelper._maxMessageLines,
-                                  overflow: TextOverflow.ellipsis,
-                                  softWrap: true,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.25,
-                                    leadingDistribution:
-                                        TextLeadingDistribution.even,
-                                    color: widget.foregroundColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                   ),
                 ),
-              );
-            },
+              ),
+            ),
           ),
         ),
       ),

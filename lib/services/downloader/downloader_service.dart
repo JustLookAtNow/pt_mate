@@ -6,6 +6,7 @@ import 'package:logger/logger.dart';
 import '../../models/app_models.dart';
 import 'downloader_config.dart';
 import 'downloader_factory.dart';
+import 'qbittorrent_client.dart';
 import 'downloader_models.dart';
 import '../network/timeout_retry.dart';
 import '../storage/storage_service.dart';
@@ -190,9 +191,7 @@ class DownloaderService {
         await submit();
       } catch (error) {
         if (!isTimeoutError(error)) rethrow;
-        throw Exception(
-          '猪猪网下载请求超时，结果未知。请先检查下载器任务和站点下载记录，再决定是否重试。',
-        );
+        throw Exception('猪猪网下载请求超时，结果未知。请先检查下载器任务和站点下载记录，再决定是否重试。');
       }
       return;
     }
@@ -250,6 +249,19 @@ class DownloaderService {
       password: password,
     );
     await client.deleteTasks(hashes, deleteFiles: deleteFiles);
+  }
+
+  /// Clients without per-category paths still expose their category names.
+  Future<Map<String, String>> getCategoryPaths({
+    required DownloaderConfig config,
+    required String password,
+  }) async {
+    final client = DownloaderFactory.getClient(
+      config: config,
+      password: password,
+    );
+    if (client is QbittorrentClient) return client.getCategoryPaths();
+    return {for (final name in await client.getCategories()) name: ''};
   }
 
   /// 获取分类列表

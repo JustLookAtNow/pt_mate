@@ -105,10 +105,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('小屏外观提供三个预览，跟随开关独立保存', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.reset);
+    await pumpSettings(tester);
+    for (final name in ['晴空', '蓝天', '月夜']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    expect(find.text('动态取色'), findsNothing);
+    expect(find.text('自定义主题色'), findsNothing);
+    final follow = find.widgetWithText(SwitchListTile, '跟随系统深色模式');
+    expect(tester.widget<SwitchListTile>(follow).value, isTrue);
+    await tester.tap(find.text('蓝天'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(follow);
+    await tester.tap(follow);
+    await tester.pumpAndSettle();
+    expect(await storage.loadThemeMode(), 'blue');
+    expect(await storage.loadFollowSystemDark(), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   Finder siteTagSwitch() => find.widgetWithText(SwitchListTile, '自动添加站点标签');
 
   Future<void> selectSwipeMode(WidgetTester tester, String label) async {
-    final tile = find.widgetWithText(ListTile, '种子列表滑动方式');
+    final tile = find.widgetWithText(ListTile, '种子滑动操作');
     await tester.scrollUntilVisible(
       tile,
       200,
@@ -160,7 +182,7 @@ void main() {
   });
 
   Future<Finder> expandVisibleTags(WidgetTester tester) async {
-    final title = find.text('过滤标签设置');
+    final title = find.text('过滤标签');
     await tester.scrollUntilVisible(
       title,
       300,
@@ -169,6 +191,7 @@ void main() {
         matching: find.byType(Scrollable),
       ),
     );
+    await tester.pumpAndSettle();
     await tester.tap(title);
     await tester.pumpAndSettle();
     final chip = find.widgetWithText(FilterChip, '4K');
@@ -191,7 +214,7 @@ void main() {
         .read<DisplaySettingsManager>();
     expect(settings.visibleTags, isNot(contains(TagType.fourK.name)));
     expect(storage.visibleTags, isNot(contains(TagType.fourK.name)));
-    expect(find.text('设置顶部快捷过滤和列表项中显示的标签'), findsOneWidget);
+    expect(find.text('过滤标签'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await pumpSettings(tester);
@@ -216,6 +239,7 @@ void main() {
   testWidgets('自动站点标签总开关默认关闭，保存后重建设置页仍开启', (tester) async {
     await pumpSettings(tester);
     await tester.ensureVisible(siteTagSwitch());
+    await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(siteTagSwitch()).value, isFalse);
     await tester.tap(siteTagSwitch());
     await tester.pumpAndSettle();
@@ -225,12 +249,14 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await pumpSettings(tester);
     await tester.ensureVisible(siteTagSwitch());
+    await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(siteTagSwitch()).value, isTrue);
   });
 
   testWidgets('自动站点标签保存失败时保持开关原值并显示错误', (tester) async {
     await pumpSettings(tester, settingsStorage: _FailingSiteTagStorage());
     await tester.ensureVisible(siteTagSwitch());
+    await tester.pumpAndSettle();
     await tester.tap(siteTagSwitch());
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(siteTagSwitch()).value, isFalse);

@@ -43,6 +43,8 @@ class StorageKeys {
   static String downloaderPasswordKey(String id) => 'downloader.password.$id';
   static String downloaderPasswordFallbackKey(String id) =>
       'downloader.password.fallback.$id';
+  static String downloaderCategoryPathsKey(String id) =>
+      'downloader.categoryPaths.$id';
   static String downloaderCategoriesKey(String id) =>
       'downloader.categories.$id';
   static String downloaderTagsKey(String id) => 'downloader.tags.$id';
@@ -87,7 +89,8 @@ class StorageKeys {
   static const String deviceIdFallback = 'device_id.fallback';
 
   // 主题相关
-  static const String themeMode = 'theme.mode'; // system | light | dark
+  static const String followSystemDark = 'theme.followSystemDark';
+  static const String themeMode = 'theme.mode'; // sunny | blue | moon
   static const String themeUseDynamic = 'theme.useDynamic'; // bool
   static const String themeSeedColor = 'theme.seedColor'; // int (ARGB)
 
@@ -2072,6 +2075,7 @@ class StorageService {
       'activeSiteId',
       'downloaderConfigs',
       'defaultDownloaderId',
+      'followSystemDark',
       'themeMode',
       'dynamicColor',
       'seedColor',
@@ -2099,6 +2103,8 @@ class StorageService {
         (decoded.containsKey('defaultDownloaderId') &&
             decoded['defaultDownloaderId'] != null &&
             decoded['defaultDownloaderId'] is! String) ||
+        (decoded.containsKey('followSystemDark') &&
+            decoded['followSystemDark'] is! bool) ||
         (decoded.containsKey('themeMode') && decoded['themeMode'] is! String) ||
         (decoded.containsKey('dynamicColor') &&
             decoded['dynamicColor'] is! bool) ||
@@ -4306,6 +4312,13 @@ class StorageService {
   }
 
   // 主题相关：保存与读取
+  Future<void> saveFollowSystemDark(bool value) async {
+    await (await _prefs).setBool(StorageKeys.followSystemDark, value);
+  }
+
+  Future<bool> loadFollowSystemDark() async =>
+      (await _prefs).getBool(StorageKeys.followSystemDark) ?? true;
+
   Future<void> saveThemeMode(String mode) async {
     final prefs = await _prefs;
     await prefs.setString(StorageKeys.themeMode, mode);
@@ -4314,26 +4327,6 @@ class StorageService {
   Future<String?> loadThemeMode() async {
     final prefs = await _prefs;
     return prefs.getString(StorageKeys.themeMode);
-  }
-
-  Future<void> saveUseDynamicColor(bool useDynamic) async {
-    final prefs = await _prefs;
-    await prefs.setBool(StorageKeys.themeUseDynamic, useDynamic);
-  }
-
-  Future<bool?> loadUseDynamicColor() async {
-    final prefs = await _prefs;
-    return prefs.getBool(StorageKeys.themeUseDynamic);
-  }
-
-  Future<void> saveSeedColor(int argb) async {
-    final prefs = await _prefs;
-    await prefs.setInt(StorageKeys.themeSeedColor, argb);
-  }
-
-  Future<int?> loadSeedColor() async {
-    final prefs = await _prefs;
-    return prefs.getInt(StorageKeys.themeSeedColor);
   }
 
   // 图片设置相关：保存与读取
@@ -4939,6 +4932,7 @@ class StorageService {
         );
       }
     }
+    await persistBool('followSystemDark', StorageKeys.followSystemDark);
     await persistString('themeMode', StorageKeys.themeMode);
     await persistBool('dynamicColor', StorageKeys.themeUseDynamic);
     await persistInt('seedColor', StorageKeys.themeSeedColor);
@@ -5805,13 +5799,27 @@ class StorageService {
   // 下载器分类与标签的本地缓存
   Future<void> saveDownloaderCategories(
     String id,
-    List<String> categories,
-  ) async {
+    List<String> categories, {
+    Map<String, String> paths = const {},
+  }) async {
     final prefs = await _prefs;
+    await prefs.setString(
+      StorageKeys.downloaderCategoryPathsKey(id),
+      jsonEncode(paths),
+    );
     await prefs.setStringList(
       StorageKeys.downloaderCategoriesKey(id),
       categories,
     );
+  }
+
+  Future<Map<String, String>> loadDownloaderCategoryPaths(String id) async {
+    final json = (await _prefs).getString(
+      StorageKeys.downloaderCategoryPathsKey(id),
+    );
+    return json == null
+        ? {}
+        : Map<String, String>.from(jsonDecode(json) as Map);
   }
 
   Future<List<String>> loadDownloaderCategories(String id) async {

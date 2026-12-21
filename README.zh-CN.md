@@ -1,3 +1,5 @@
+<img src="web/icons/Icon-192.png" width="88" alt="PT Mate">
+
 # PT Mate（PT伴侣）
 
 [English](./README.md)
@@ -38,11 +40,19 @@
 ## 截图预览
 
 <p align="center">
-  <img src="screenshots/2.png" width="800" alt="桌面布局的种子浏览页面">
+  <img src="screenshots/2.png" width="800" alt="桌面端资源浏览">
 </p>
 <p align="center">
-  <img src="screenshots/3.png" width="300" alt="手机布局的种子浏览页面">
+  <img src="screenshots/3.png" width="23%" alt="手机端资源浏览">
+  <img src="screenshots/tasks.png" width="23%" alt="下载管理">
+  <img src="screenshots/sites.png" width="23%" alt="站点配置">
+  <img src="screenshots/edit.png" width="23%" alt="编辑站点">
 </p>
+<p align="center">
+  <img src="screenshots/1.png" width="800" alt="月夜主题的关于页">
+</p>
+
+截图使用演示数据和示例封面。
 
 ## Cookie Cloud 同步与安全警示
 

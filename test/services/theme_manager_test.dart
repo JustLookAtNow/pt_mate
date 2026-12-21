@@ -1,6 +1,3 @@
-import 'dart:typed_data';
-
-import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pt_mate/services/storage/storage_service.dart';
@@ -8,38 +5,63 @@ import 'package:pt_mate/services/theme/theme_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('uses the device palette for both Material themes', (
-    tester,
-  ) async {
+  final storage = StorageService.instance;
+  setUp(() {
     SharedPreferences.setMockInitialValues({});
-    const deviceColor = Color(0xff217847);
-    // Android sends five palettes with thirteen ARGB tones each.
-    final palette = Int32List.fromList(
-      List.filled(5 * 13, deviceColor.toARGB32()),
-    );
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(DynamicColorPlugin.channel, (
-      call,
-    ) async {
-      expect(call.method, DynamicColorPlugin.methodName);
-      return palette;
-    });
-    addTearDown(
-      () =>
-          messenger.setMockMethodCallHandler(DynamicColorPlugin.channel, null),
-    );
+    storage.resetForTest();
+  });
+  tearDown(storage.resetForTest);
 
-    final manager = ThemeManager(StorageService.instance);
+  testWidgets('默认晴空，切换系统深色时保留蓝天选择，恢复浅色后自动还原', (tester) async {
+    final platform = tester.binding.platformDispatcher;
+    platform.platformBrightnessTestValue = Brightness.light;
+    addTearDown(platform.clearPlatformBrightnessTestValue);
+    final manager = ThemeManager(storage);
     addTearDown(manager.dispose);
-    await manager.initializeDynamicColor();
-    await tester.pump();
+    await tester.pumpWidget(
+      ListenableBuilder(
+        listenable: manager,
+        builder: (_, _) => MaterialApp(
+          theme: manager.lightTheme,
+          darkTheme: manager.darkTheme,
+          themeMode: manager.flutterThemeMode,
+          home: const Scaffold(),
+        ),
+      ),
+    );
+    Color color() =>
+        Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor;
+    await tester.pumpAndSettle();
+    expect(manager.followSystemDark, isTrue);
+    expect(color(), const Color(0xfffff6e9));
+    await manager.select(PigeonTheme.blue);
+    await tester.pumpAndSettle();
+    expect(color(), const Color(0xffeaf7ff));
+    platform.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+    expect(color(), const Color(0xff0d1230));
+    expect(manager.selection, PigeonTheme.blue);
+    platform.platformBrightnessTestValue = Brightness.light;
+    await tester.pumpAndSettle();
+    expect(color(), const Color(0xffeaf7ff));
+    await manager.select(PigeonTheme.moon);
+    await tester.pumpAndSettle();
+    expect(color(), const Color(0xff0d1230));
+  });
 
-    expect(manager.lightTheme.colorScheme.primary, deviceColor);
-    expect(manager.darkTheme.colorScheme.primary, deviceColor);
-    expect(manager.darkTheme.colorScheme.brightness, Brightness.dark);
-
-    await manager.setUseDynamicColor(false);
-    expect(manager.lightTheme.colorScheme.primary, isNot(deviceColor));
-    expect(manager.darkTheme.colorScheme.primary, isNot(deviceColor));
+  testWidgets('关闭跟随后使用指定主题，重建后保留两个选项', (tester) async {
+    final manager = ThemeManager(storage);
+    addTearDown(manager.dispose);
+    await tester.pumpAndSettle();
+    await manager.setFollowSystemDark(false);
+    await manager.select(PigeonTheme.blue);
+    final restored = ThemeManager(storage);
+    addTearDown(restored.dispose);
+    await tester.pumpAndSettle();
+    expect(restored.selection, PigeonTheme.blue);
+    expect(restored.followSystemDark, isFalse);
+    expect(restored.flutterThemeMode, ThemeMode.light);
+    await restored.select(PigeonTheme.moon);
+    expect(restored.flutterThemeMode, ThemeMode.dark);
   });
 }

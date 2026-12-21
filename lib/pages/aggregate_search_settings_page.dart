@@ -68,7 +68,7 @@ class _AggregateSearchSettingsPageState
       final storage = Provider.of<StorageService>(context, listen: false);
       await storage.saveAggregateSearchSettings(_settings);
       if (mounted) {
-        NotificationHelper.showInfo(context, '设置已保存');
+        NotificationHelper.showSuccess(context, '设置已保存');
       }
     } catch (e) {
       if (mounted) {
@@ -397,10 +397,7 @@ class _AggregateSearchSettingsPageState
               children: [
                 TextField(
                   controller: nameController,
-                  decoration: const InputDecoration(
-                    labelText: '配置名称',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: const InputDecoration(labelText: '配置名称'),
                 ),
                 const SizedBox(height: 16),
                 Text('选择站点和分类', style: Theme.of(context).textTheme.titleSmall),

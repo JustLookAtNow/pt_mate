@@ -106,7 +106,10 @@ void main() {
           .ancestor(of: inCard('WEB-DL'), matching: find.byType(Container))
           .first,
     );
-    expect((webDlChip.decoration! as BoxDecoration).color, TagType.webDl.color);
+    expect(
+      (webDlChip.decoration! as BoxDecoration).color,
+      Color.lerp(Colors.white, TagType.webDl.color, .48),
+    );
 
     void expectNumericRatings() {
       expect(tester.widget<Text>(inCard('7.9')).semanticsLabel, 'IMDb 7.9');
@@ -131,9 +134,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('home-search-dialog')), findsOneWidget);
     expect(categoryTooltip, findsWidgets);
+    expect(tester.testTextInput.isVisible, isFalse);
   });
 
-  testWidgets('桌面首页对齐数据列并保留排序与标签包含和排除', (tester) async {
+  testWidgets('手机点搜索框自动聚焦，键盘弹出后仍能输入和提交', (tester) async {
+    final appState = _FakeAppState(_site('site-a', '站点 A'));
+    final search = _FakeHomeSearchExecutor();
+    await _pumpHome(tester, appState, search, width: 320);
+    search.invocations.single.complete(items: [_item('1', '初始资源')]);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('home-feed-search')));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    final field = find.byKey(const ValueKey('search-keyword-field'));
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(of: field, matching: find.byType(EditableText)),
+          )
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
+    addTearDown(tester.view.resetViewInsets);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    final keyboardTop =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio - 300;
+    await tester.enterText(field, '测试关键词');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('清空关键词'));
+    await tester.pumpAndSettle();
+    expect(find.text('测试关键词'), findsNothing);
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(tester.getRect(field).top, greaterThanOrEqualTo(0));
+    expect(tester.getRect(field).bottom, lessThan(keyboardTop));
+    expect(
+      tester
+          .getRect(find.byKey(const ValueKey('home-search-submit-button')))
+          .bottom,
+      lessThanOrEqualTo(keyboardTop),
+    );
+  });
+
+  testWidgets('桌面首页双列卡片并保留排序与标签包含和排除', (tester) async {
     final appState = _FakeAppState(_site('site-a', '站点 A'));
     final search = _FakeHomeSearchExecutor();
     await _pumpHome(tester, appState, search, width: 1440);
@@ -151,20 +196,20 @@ void main() {
     await tester.pumpAndSettle();
 
     final toolbar = find.byKey(const ValueKey('home-feed-toolbar'));
-    final homeMenu = find.widgetWithText(ListTile, '主页');
-    final toolbarTop = tester.getTopLeft(toolbar).dy;
-    expect(toolbarTop, tester.getTopLeft(homeMenu).dy);
     expect(
-      toolbarTop,
-      greaterThan(tester.getBottomLeft(find.byType(AppBar)).dy),
+      find.ancestor(of: toolbar, matching: find.byType(AppBar)),
+      findsOneWidget,
     );
-
-    expect(find.byType(HomeTorrentTableHeader), findsOneWidget);
+    final cards = find.byType(TorrentListItem);
+    expect(cards, findsNWidgets(2));
+    expect(tester.getTopLeft(cards.first).dy, tester.getTopLeft(cards.last).dy);
+    expect(
+      tester.getTopRight(cards.first).dx,
+      lessThanOrEqualTo(tester.getTopLeft(cards.last).dx),
+    );
     expect(find.byIcon(Icons.chat_bubble_outline), findsNWidgets(2));
     expect(find.byTooltip('已完成'), findsOneWidget);
     expect(find.byTooltip('下载'), findsNWidgets(2));
-    final x = tester.getTopLeft(find.text('上传 / 下载')).dx;
-    expect(tester.getTopLeft(find.byIcon(Icons.arrow_upward).first).dx, x);
     final covers = find.byType(TorrentCover);
     expect(covers, findsNWidgets(2));
     for (var i = 0; i < 2; i++) {
@@ -174,8 +219,10 @@ void main() {
     final douban = find.text('豆 8.3');
     final imdbOnly = find.text('IMDB 7.2');
     expect(find.descendant(of: covers, matching: douban), findsNothing);
-    expect(tester.getTopLeft(douban).dx, greaterThan(x));
-    expect(tester.getTopRight(douban).dx, tester.getTopRight(imdbOnly).dx);
+    expect(
+      tester.getTopLeft(douban).dx,
+      lessThan(tester.getTopLeft(imdbOnly).dx),
+    );
     expect(
       tester.getBottomLeft(douban).dy,
       lessThan(tester.getTopLeft(find.text('较小资源')).dy),
@@ -188,7 +235,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    double position(String title) => tester.getTopLeft(find.text(title)).dy;
+    double position(String title) => tester.getTopLeft(find.text(title)).dx;
     await sortBySize();
     expect(position('较大资源'), lessThan(position('较小资源')));
     await sortBySize();
@@ -372,6 +419,26 @@ void main() {
 
     expect(find.text('第二分类内容'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('小屏刷新失败在筛选下方重试并恢复列表', (tester) async {
+    final appState = _FakeAppState(_site('site-a', '站点 A'));
+    final search = _FakeHomeSearchExecutor();
+    await _pumpHome(tester, appState, search);
+    search.invocations.single.completeError(Exception('连接超时'));
+    await tester.pumpAndSettle();
+    expect(find.text('连接超时'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('刷新失败')).dy,
+      greaterThan(tester.getBottomLeft(find.byType(TagFilterBar)).dy),
+    );
+    await tester.tap(find.text('重试'));
+    await _pumpUntil(tester, () => search.invocations.length == 2);
+    expect(search.invocations.last.pageNumber, 1);
+    search.invocations.last.complete(items: [_item('visible', '恢复内容')]);
+    await tester.pumpAndSettle();
+    expect(find.text('刷新失败'), findsNothing);
+    expect(find.text('恢复内容'), findsOneWidget);
   });
 
   testWidgets('分页请求固定使用下一页页码并追加到当前结果', (tester) async {

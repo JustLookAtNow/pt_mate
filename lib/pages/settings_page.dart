@@ -10,9 +10,9 @@ import '../services/storage/storage_service.dart';
 import '../models/app_models.dart';
 import '../services/settings/display_settings_manager.dart';
 import '../services/theme/theme_manager.dart';
-import '../widgets/app_accent.dart';
+import '../services/theme/app_tokens.dart';
+import '../widgets/pigeon.dart';
 import '../widgets/network_timeout_settings_tile.dart';
-import '../widgets/qb_speed_indicator.dart';
 import '../widgets/responsive_layout.dart';
 import '../services/logging/log_file_service.dart';
 import 'backup_restore_page.dart';
@@ -29,14 +29,10 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ResponsiveLayout(
+    return const ResponsiveLayout(
       currentRoute: '/settings',
-      appBar: buildAccentAppBar(
-        context,
-        title: const Text('设置'),
-        actions: const [QbSpeedIndicator()],
-      ),
-      body: const _SettingsBody(),
+      appBar: PigeonHeader(title: '设置'),
+      body: _SettingsBody(),
     );
   }
 }
@@ -102,275 +98,330 @@ class _SettingsBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const _AndroidPlaintextStorageWarning(),
-        const _SecureFallbackConflictWarning(),
-        // 主题设置
-        Text('主题设置', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(
-            children: [
-              Consumer<ThemeManager>(
-                builder: (context, themeManager, child) {
-                  return Column(
-                    children: [
-                      ListTile(
-                        leading: const Icon(Icons.brightness_6),
-                        title: const Text('主题模式'),
-                        subtitle: Text(
-                          _getThemeModeText(themeManager.themeMode),
-                        ),
+    final theme = Theme.of(context);
+    final heading = theme.textTheme.titleMedium?.copyWith(
+      fontSize: 18,
+      fontWeight: FontWeight.w700,
+    );
+    return Theme(
+      data: theme.copyWith(
+        cardTheme: theme.cardTheme.copyWith(margin: EdgeInsets.zero),
+        listTileTheme: theme.listTileTheme.copyWith(
+          iconColor: theme.colorScheme.onSurface,
+          titleTextStyle: theme.textTheme.titleMedium?.copyWith(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+          minLeadingWidth: 22,
+          horizontalTitleGap: 12,
+        ),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        children: [
+          const _AndroidPlaintextStorageWarning(),
+          const _SecureFallbackConflictWarning(),
+          Text('外观', style: heading),
+          const SizedBox(height: 8),
+          const _AppearanceCard(),
+          const SizedBox(height: 16),
+          // 下载器设置
+          Text('下载器', style: heading),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.download_outlined),
+                  title: const Text('下载器配置'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (context) => const DownloaderSettingsPage(),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                        child: SegmentedButton<AppThemeMode>(
-                          segments: const [
-                            ButtonSegment(
-                              value: AppThemeMode.system,
-                              label: Text('自动'),
-                              icon: Icon(Icons.brightness_auto),
-                            ),
-                            ButtonSegment(
-                              value: AppThemeMode.light,
-                              label: Text('浅色'),
-                              icon: Icon(Icons.light_mode),
-                            ),
-                            ButtonSegment(
-                              value: AppThemeMode.dark,
-                              label: Text('深色'),
-                              icon: Icon(Icons.dark_mode),
-                            ),
-                          ],
-                          selected: {themeManager.themeMode},
-                          onSelectionChanged: (Set<AppThemeMode> selection) {
-                            themeManager.setThemeMode(selection.first);
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                  );
-                },
-              ),
-              Consumer<ThemeManager>(
-                builder: (context, themeManager, child) {
-                  return SwitchListTile(
-                    secondary: const Icon(Icons.palette),
-                    title: const Text('动态取色'),
-                    subtitle: const Text('根据壁纸自动调整主题色'),
-                    value: themeManager.useDynamicColor,
-                    onChanged: (value) {
-                      themeManager.setUseDynamicColor(value);
-                    },
-                  );
-                },
-              ),
-              Consumer<ThemeManager>(
-                builder: (context, themeManager, child) {
-                  if (themeManager.useDynamicColor) {
-                    return const SizedBox();
-                  }
-                  return _ColorPickerTile(
-                    currentColor: themeManager.seedColor,
-                    onColorChanged: (color) {
-                      themeManager.setSeedColor(color);
-                    },
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-
-        // 下载器设置
-        Text('下载器设置', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.download_outlined),
-                title: const Text('下载器配置'),
-                subtitle: const Text('管理跟配置所有下载器'),
-                trailing: const Icon(Icons.arrow_forward_ios),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => const DownloaderSettingsPage(),
-                    ),
-                  );
-                },
-              ),
-              const Divider(height: 1),
-              const _AutoAddSiteTagTile(),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // 显示设置
-        Text('显示设置', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(
-            children: [
-              _AutoLoadImagesTile(),
-              const Divider(height: 1),
-              _ShowCoverImagesTile(),
-              const Divider(height: 1),
-              const _DisplayTagSettingsTile(),
-              const Divider(height: 1),
-              const _TorrentSwipeModeTile(),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // 聚合搜索设置
-        Text('聚合搜索', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.search),
-            title: const Text('聚合搜索设置'),
-            subtitle: const Text('配置搜索策略和线程数'),
-            trailing: const Icon(Icons.arrow_forward_ios),
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => const AggregateSearchSettingsPage(),
+                    );
+                  },
                 ),
-              );
-            },
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                const _AutoAddSiteTagTile(),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
+          const SizedBox(height: 16),
 
-        // 网络设置
-        Text('网络设置', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(
-            children: [
-              const NetworkTimeoutSettingsTile(),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.language),
-                title: const Text('网络代理设置'),
-                subtitle: const Text('自定义代理网络地址'),
-                trailing: const Icon(Icons.arrow_forward_ios),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => const NetworkSettingsPage(),
-                    ),
-                  );
-                },
-              ),
-            ],
+          // 显示设置
+          Text('显示', style: heading),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                _AutoLoadImagesTile(),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                _ShowCoverImagesTile(),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                const _DisplayTagSettingsTile(),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                const _TorrentSwipeModeTile(),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
+          const SizedBox(height: 16),
 
-        // 备份恢复
-        Text('数据管理', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.backup),
-                title: const Text('备份与恢复'),
-                subtitle: const Text('导出或导入应用数据'),
-                trailing: const Icon(Icons.arrow_forward_ios),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => const BackupRestorePage(),
-                    ),
-                  );
-                },
-              ),
-              const Divider(height: 1),
-              FutureBuilder<CookieCloudConfig>(
-                future: StorageService.instance.loadCookieCloudConfig(),
-                builder: (context, snapshot) {
-                  final config = snapshot.data;
-                  final subtitle = config?.lastSyncAt == null
-                      ? '同步浏览器 Cookie，支持自动静默同步'
-                      : '上次同步 ${config!.lastSyncAt!.toLocal().toString().substring(0, 16)}';
-                  return ListTile(
-                    leading: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        const Icon(Icons.cloud_sync),
-                        if (config?.lastSyncAt == null)
-                          Positioned(
-                            right: -1,
-                            top: -1,
-                            child: Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.error,
-                                shape: BoxShape.circle,
+          // 聚合搜索设置
+          Text('聚合搜索', style: heading),
+          const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.search),
+              title: const Text('聚合搜索设置'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (context) => const AggregateSearchSettingsPage(),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // 网络设置
+          Text('网络设置', style: heading),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                const NetworkTimeoutSettingsTile(),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  leading: const Icon(Icons.language),
+                  title: const Text('网络代理设置'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (context) => const NetworkSettingsPage(),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // 备份恢复
+          Text('数据管理', style: heading),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.backup),
+                  title: const Text('备份与恢复'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (context) => const BackupRestorePage(),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                FutureBuilder<CookieCloudConfig>(
+                  future: StorageService.instance.loadCookieCloudConfig(),
+                  builder: (context, snapshot) {
+                    final config = snapshot.data;
+                    final subtitle = config?.lastSyncAt == null
+                        ? '同步浏览器 Cookie，支持自动静默同步'
+                        : '上次同步 ${config!.lastSyncAt!.toLocal().toString().substring(0, 16)}';
+                    return ListTile(
+                      leading: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          const Icon(Icons.cloud_sync),
+                          if (config?.lastSyncAt == null)
+                            Positioned(
+                              right: -1,
+                              top: -1,
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.error,
+                                  shape: BoxShape.circle,
+                                ),
                               ),
                             ),
+                        ],
+                      ),
+                      title: const Text('Cookie Cloud 同步'),
+                      subtitle: Text(subtitle),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) => const CookieCloudPage(),
                           ),
-                      ],
-                    ),
-                    title: const Text('Cookie Cloud 同步'),
-                    subtitle: Text(subtitle),
-                    trailing: const Icon(Icons.arrow_forward_ios),
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => const CookieCloudPage(),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-            ],
+                        );
+                      },
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
-        // 查询条件配置已移至站点配置中，可在站点配置页面管理
-        // 日志与诊断（底部）
-        const SizedBox(height: 8),
-        Text('调试与诊断', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(
-            children: const [
-              _LogToFileTile(),
-              Divider(height: 1),
-              _ExportLogsTile(),
-              Divider(height: 1),
-              _ClearLogsTile(),
-              Divider(height: 1),
-              _WebDebugToggleTile(),
-            ],
+          const SizedBox(height: 16),
+          // 查询条件配置已移至站点配置中，可在站点配置页面管理
+          // 日志与诊断（底部）
+          const SizedBox(height: 8),
+          Text('调试与诊断', style: heading),
+          const SizedBox(height: 8),
+          Card(
+            child: Column(
+              children: const [
+                _LogToFileTile(),
+                Divider(height: 1, indent: 16, endIndent: 16),
+                _ExportLogsTile(),
+                Divider(height: 1, indent: 16, endIndent: 16),
+                _ClearLogsTile(),
+                Divider(height: 1, indent: 16, endIndent: 16),
+                _WebDebugToggleTile(),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 24),
-      ],
+          const SizedBox(height: 24),
+        ],
+      ),
     );
   }
+}
 
-  String _getThemeModeText(AppThemeMode mode) {
-    switch (mode) {
-      case AppThemeMode.system:
-        return '跟随系统';
-      case AppThemeMode.light:
-        return '浅色';
-      case AppThemeMode.dark:
-        return '深色';
-    }
+class _AppearanceCard extends StatelessWidget {
+  const _AppearanceCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final manager = context.watch<ThemeManager>();
+    return Card(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
+            child: Row(
+              children: [
+                for (final theme in PigeonTheme.values)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: _ThemeChoice(
+                        theme: theme,
+                        selected: theme == manager.selection,
+                        onTap: () => manager.select(theme),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const Divider(indent: 16, endIndent: 16),
+          SwitchListTile(
+            secondary: const Icon(Icons.dark_mode_outlined),
+            title: const Text('跟随系统深色模式'),
+            subtitle: const Text(
+              '系统开启深色模式时使用月夜',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: manager.followSystemDark,
+            onChanged: manager.setFollowSystemDark,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ThemeChoice extends StatelessWidget {
+  const _ThemeChoice({
+    required this.theme,
+    required this.selected,
+    required this.onTap,
+  });
+  final PigeonTheme theme;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(16);
+    return Semantics(
+      selected: selected,
+      button: true,
+      inMutuallyExclusiveGroup: true,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        child: Column(
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxHeight: 132,
+                minWidth: double.infinity,
+              ),
+              child: AspectRatio(
+                aspectRatio: .94,
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(borderRadius: radius),
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: selected
+                          ? PigeonPalette.gold
+                          : Theme.of(context).colorScheme.outlineVariant,
+                      width: selected ? 3 : .7,
+                    ),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PigeonSky(preview: theme),
+                      const FractionallySizedBox(
+                        widthFactor: .85,
+                        heightFactor: .85,
+                        alignment: Alignment.bottomCenter,
+                        child: Image(
+                          image: ResizeImage(
+                            AssetImage('assets/pigeon/bird.webp'),
+                            width: 360,
+                          ),
+                          fit: BoxFit.contain,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                      if (selected)
+                        const Positioned(
+                          top: 7,
+                          right: 7,
+                          child: PigeonCheck(size: 22),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              theme.label,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -402,10 +453,11 @@ class _WebDebugToggleTileState extends State<_WebDebugToggleTile> {
         if (!mounted) return;
         _serviceUrls = WebDebugService.instance.hostUrls;
         setState(() {});
-        NotificationHelper.showInfo(
-          context,
-          ok ? 'Web 调试服务已启动' : 'Web 调试服务启动失败',
-        );
+        if (ok) {
+          NotificationHelper.showSuccess(context, 'Web 调试服务已启动');
+        } else {
+          NotificationHelper.showError(context, 'Web 调试服务启动失败');
+        }
       } catch (e) {
         NotificationHelper.showError(context, '启动失败：$e');
         setState(() {
@@ -439,7 +491,7 @@ class _WebDebugToggleTileState extends State<_WebDebugToggleTile> {
                       (url) => InkWell(
                         onTap: () {
                           Clipboard.setData(ClipboardData(text: url));
-                          NotificationHelper.showInfo(context, '已复制到剪贴板');
+                          NotificationHelper.showSuccess(context, '已复制到剪贴板');
                         },
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),
@@ -460,489 +512,6 @@ class _WebDebugToggleTileState extends State<_WebDebugToggleTile> {
       onChanged: _toggle,
     );
   }
-}
-
-class _ColorPickerTile extends StatelessWidget {
-  final Color currentColor;
-  final ValueChanged<Color> onColorChanged;
-
-  const _ColorPickerTile({
-    required this.currentColor,
-    required this.onColorChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      leading: const Icon(Icons.color_lens),
-      title: const Text('自定义主题色'),
-      trailing: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          color: currentColor,
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.grey),
-        ),
-      ),
-      onTap: () async {
-        final color = await showDialog<Color>(
-          context: context,
-          builder: (context) => _ColorPickerDialog(initialColor: currentColor),
-        );
-        if (color != null) {
-          onColorChanged(color);
-        }
-      },
-    );
-  }
-}
-
-class _ColorPickerDialog extends StatefulWidget {
-  final Color initialColor;
-
-  const _ColorPickerDialog({required this.initialColor});
-
-  @override
-  State<_ColorPickerDialog> createState() => _ColorPickerDialogState();
-}
-
-class _ColorPickerDialogState extends State<_ColorPickerDialog> {
-  late Color _selectedColor;
-  bool _customMode = false;
-  final TextEditingController _hexController = TextEditingController();
-  double _h = 0.0;
-  double _s = 1.0;
-  double _v = 1.0;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedColor = widget.initialColor;
-    _hexController.text =
-        '#${_selectedColor.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase().substring(2)}';
-    final hsv = HSVColor.fromColor(_selectedColor);
-    _h = hsv.hue;
-    _s = hsv.saturation;
-    _v = hsv.value;
-  }
-
-  @override
-  void dispose() {
-    _hexController.dispose();
-    super.dispose();
-  }
-
-  String _toHexRGB(Color c) {
-    final r = (c.r * 255).round().toRadixString(16).padLeft(2, '0');
-    final g = (c.g * 255).round().toRadixString(16).padLeft(2, '0');
-    final b = (c.b * 255).round().toRadixString(16).padLeft(2, '0');
-    return '#${r.toUpperCase()}${g.toUpperCase()}${b.toUpperCase()}';
-  }
-
-  // 移除透明度逻辑，使用 HSV 的 h/s/v 构成颜色
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('选择主题色'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 预设颜色
-            const Text('预设颜色', style: TextStyle(fontWeight: FontWeight.w500)),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children:
-                  [
-                        Colors.red,
-                        Colors.pink,
-                        Colors.purple,
-                        Colors.deepPurple,
-                        Colors.indigo,
-                        Colors.blue,
-                        Colors.lightBlue,
-                        Colors.cyan,
-                        Colors.teal,
-                        Colors.green,
-                        Colors.lightGreen,
-                        Colors.lime,
-                        Colors.yellow,
-                        Colors.amber,
-                        Colors.orange,
-                        Colors.deepOrange,
-                        Colors.brown,
-                        Colors.grey,
-                        Colors.blueGrey,
-                      ]
-                      .map(
-                        (color) => _ColorCircle(
-                          color: color,
-                          isSelected:
-                              _selectedColor.toARGB32() == color.toARGB32(),
-                          onTap: () => setState(() {
-                            _selectedColor = color;
-                            _hexController.text = _toHexRGB(color);
-                            _customMode = false;
-                          }),
-                        ),
-                      )
-                      .toList(),
-            ),
-            const SizedBox(height: 12),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.palette_outlined),
-              title: const Text('自定义颜色...'),
-              subtitle: const Text('支持 #RRGGBB 或 #AARRGGBB'),
-              onTap: () => setState(() => _customMode = true),
-            ),
-            if (_customMode) ...[
-              const SizedBox(height: 8),
-              // 上方矩形：固定色相，调饱和度/明度
-              SizedBox(
-                width: 260,
-                height: 160,
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: Theme.of(context).colorScheme.outline,
-                          ),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        clipBehavior: Clip.hardEdge,
-                        child: GestureDetector(
-                          onTapDown: (d) {
-                            final b = d.localPosition;
-                            const w = 260.0;
-                            const h = 160.0;
-                            setState(() {
-                              _s = (b.dx / w).clamp(0.0, 1.0);
-                              _v = (1.0 - (b.dy / h)).clamp(0.0, 1.0);
-                              _selectedColor = HSVColor.fromAHSV(
-                                1.0,
-                                _h,
-                                _s,
-                                _v,
-                              ).toColor();
-                              _hexController.text =
-                                  '#${_selectedColor.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase().substring(2)}';
-                            });
-                          },
-                          onPanUpdate: (d) {
-                            final b = d.localPosition;
-                            const w = 260.0;
-                            const h = 160.0;
-                            setState(() {
-                              _s = (b.dx / w).clamp(0.0, 1.0);
-                              _v = (1.0 - (b.dy / h)).clamp(0.0, 1.0);
-                              _selectedColor = HSVColor.fromAHSV(
-                                1.0,
-                                _h,
-                                _s,
-                                _v,
-                              ).toColor();
-                              _hexController.text =
-                                  '#${_selectedColor.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase().substring(2)}';
-                            });
-                          },
-                          child: CustomPaint(
-                            painter: _SVPalettePainter(hue: _h),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: (_s * 260) - 10,
-                      top: ((1.0 - _v) * 160) - 10,
-                      child: IgnorePointer(
-                        ignoring: true,
-                        child: Container(
-                          width: 20,
-                          height: 20,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 3),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.3),
-                                blurRadius: 4,
-                              ),
-                            ],
-                          ),
-                          child: Container(
-                            margin: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: _selectedColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              // 下方色相条
-              SizedBox(
-                width: 260,
-                height: 24,
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: GestureDetector(
-                        onTapDown: (d) {
-                          final x = d.localPosition.dx;
-                          const w = 260.0;
-                          setState(() {
-                            _h = (x / w * 360).clamp(0.0, 360.0);
-                            _selectedColor = HSVColor.fromAHSV(
-                              1.0,
-                              _h,
-                              _s,
-                              _v,
-                            ).toColor();
-                            _hexController.text =
-                                '#${_selectedColor.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase().substring(2)}';
-                          });
-                        },
-                        onPanUpdate: (d) {
-                          final x = d.localPosition.dx;
-                          const w = 260.0;
-                          setState(() {
-                            _h = (x / w * 360).clamp(0.0, 360.0);
-                            _selectedColor = HSVColor.fromAHSV(
-                              1.0,
-                              _h,
-                              _s,
-                              _v,
-                            ).toColor();
-                            _hexController.text =
-                                '#${_selectedColor.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase().substring(2)}';
-                          });
-                        },
-                        child: CustomPaint(painter: _HueBarPainter()),
-                      ),
-                    ),
-                    Positioned(
-                      left: ((_h / 360) * 260) - 10,
-                      top: 2,
-                      child: IgnorePointer(
-                        ignoring: true,
-                        child: Container(
-                          width: 20,
-                          height: 20,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 3),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.3),
-                                blurRadius: 4,
-                              ),
-                            ],
-                          ),
-                          child: Container(
-                            margin: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: HSVColor.fromAHSV(
-                                1.0,
-                                _h,
-                                1.0,
-                                1.0,
-                              ).toColor(),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: _selectedColor,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Theme.of(context).colorScheme.outline,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _hexController,
-                      decoration: const InputDecoration(
-                        labelText: '颜色值',
-                        hintText: '#RRGGBB 或 #AARRGGBB',
-                        border: OutlineInputBorder(),
-                      ),
-                      onChanged: (v) {
-                        final val = v.trim();
-                        if (val.startsWith('#')) {
-                          final hex = val.substring(1);
-                          try {
-                            final parsed = int.parse(
-                              hex.length == 6 ? 'FF$hex' : hex,
-                              radix: 16,
-                            );
-                            setState(() {
-                              _selectedColor = Color(parsed);
-                              final hsv = HSVColor.fromColor(_selectedColor);
-                              _h = hsv.hue;
-                              _s = hsv.saturation;
-                              _v = hsv.value;
-                            });
-                          } catch (_) {}
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              // const SizedBox(height: 8),
-              // Container(
-              //   width: double.infinity,
-              //   height: 36,
-              //   decoration: BoxDecoration(
-              //     color: _selectedColor,
-              //     borderRadius: BorderRadius.circular(6),
-              //     border: Border.all(color: Theme.of(context).colorScheme.outline),
-              //   ),
-              // ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          style: TextButton.styleFrom(
-            side: BorderSide(
-              color: Theme.of(context).colorScheme.outline,
-              width: 1.0,
-            ),
-          ),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _selectedColor),
-          child: const Text('确定'),
-        ),
-      ],
-    );
-  }
-}
-
-class _ColorCircle extends StatelessWidget {
-  final Color color;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _ColorCircle({
-    required this.color,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: isSelected ? Border.all(color: Colors.white, width: 3) : null,
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: color.withValues(alpha: 0.5),
-                    blurRadius: 8,
-                    spreadRadius: 2,
-                  ),
-                ]
-              : null,
-        ),
-        child: isSelected
-            ? const Icon(Icons.check, color: Colors.white, size: 20)
-            : null,
-      ),
-    );
-  }
-}
-
-class _SVPalettePainter extends CustomPainter {
-  final double hue;
-  _SVPalettePainter({required this.hue});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final baseColor = HSVColor.fromAHSV(1.0, hue, 1.0, 1.0).toColor();
-    final satShader = LinearGradient(
-      colors: [Colors.white, baseColor],
-      begin: Alignment.centerLeft,
-      end: Alignment.centerRight,
-    ).createShader(rect);
-    final valShader = LinearGradient(
-      colors: [Colors.transparent, Colors.black],
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-    ).createShader(rect);
-    final p1 = Paint()..shader = satShader;
-    final p2 = Paint()..shader = valShader;
-    canvas.drawRect(rect, p1);
-    canvas.drawRect(rect, p2);
-  }
-
-  @override
-  bool shouldRepaint(covariant _SVPalettePainter oldDelegate) {
-    return oldDelegate.hue != hue;
-  }
-}
-
-class _HueBarPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final shader = LinearGradient(
-      colors: [
-        HSVColor.fromAHSV(1, 0, 1, 1).toColor(),
-        HSVColor.fromAHSV(1, 60, 1, 1).toColor(),
-        HSVColor.fromAHSV(1, 120, 1, 1).toColor(),
-        HSVColor.fromAHSV(1, 180, 1, 1).toColor(),
-        HSVColor.fromAHSV(1, 240, 1, 1).toColor(),
-        HSVColor.fromAHSV(1, 300, 1, 1).toColor(),
-        HSVColor.fromAHSV(1, 360, 1, 1).toColor(),
-      ],
-      begin: Alignment.centerLeft,
-      end: Alignment.centerRight,
-    ).createShader(rect);
-    final p = Paint()..shader = shader;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, const Radius.circular(12)),
-      p,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _AutoLoadImagesTile extends StatefulWidget {
@@ -996,7 +565,7 @@ class _AutoLoadImagesTileState extends State<_AutoLoadImagesTile> {
   Widget build(BuildContext context) {
     if (_loading) {
       return const ListTile(
-        leading: Icon(Icons.image),
+        leading: Icon(Icons.image_outlined),
         title: Text('自动加载图片'),
         trailing: SizedBox(
           width: 20,
@@ -1007,9 +576,8 @@ class _AutoLoadImagesTileState extends State<_AutoLoadImagesTile> {
     }
 
     return SwitchListTile(
-      secondary: const Icon(Icons.image),
+      secondary: const Icon(Icons.image_outlined),
       title: const Text('详情页图片'),
-      subtitle: const Text('在种子详情页面自动显示图片'),
       value: _autoLoad,
       onChanged: _saveSetting,
     );
@@ -1075,7 +643,6 @@ class _AutoAddSiteTagTileState extends State<_AutoAddSiteTagTile> {
     return SwitchListTile(
       secondary: const Icon(Icons.sell_outlined),
       title: const Text('自动添加站点标签'),
-      subtitle: const Text('添加下载任务时自动附加“站点/站点名称”标签，不支持标签的下载器会忽略此设置。'),
       value: _enabled,
       onChanged: _loading || _saving ? null : _saveSetting,
     );
@@ -1101,7 +668,7 @@ class _TorrentSwipeModeTileState extends State<_TorrentSwipeModeTile> {
     final selected = await showDialog<TorrentSwipeMode>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('种子列表滑动方式'),
+        title: const Text('种子滑动操作'),
         children: TorrentSwipeMode.values
             .map(
               (mode) => SimpleDialogOption(
@@ -1142,7 +709,7 @@ class _TorrentSwipeModeTileState extends State<_TorrentSwipeModeTile> {
     final settings = context.watch<DisplaySettingsManager>();
     return ListTile(
       leading: const Icon(Icons.swipe),
-      title: const Text('种子列表滑动方式'),
+      title: const Text('种子滑动操作'),
       subtitle: Text(_label(settings.torrentSwipeMode)),
       trailing: _saving || settings.isLoading
           ? const SizedBox(
@@ -1167,9 +734,8 @@ class _ShowCoverImagesTile extends StatelessWidget {
 
         final showCover = displaySettings.showCoverImages;
         return SwitchListTile(
-          secondary: const Icon(Icons.photo_library),
+          secondary: const Icon(Icons.photo_library_outlined),
           title: const Text('封面图片'),
-          subtitle: Text(showCover ? '根据站点配置显示' : '不显示封面'),
           value: showCover,
           onChanged: (value) async {
             try {
@@ -1183,7 +749,7 @@ class _ShowCoverImagesTile extends StatelessWidget {
         );
       },
       child: const ListTile(
-        leading: Icon(Icons.photo_library),
+        leading: Icon(Icons.photo_library_outlined),
         title: Text('封面图片'),
         trailing: SizedBox(
           width: 20,
@@ -1236,8 +802,7 @@ class _DisplayTagSettingsTileState extends State<_DisplayTagSettingsTile> {
     final settings = context.watch<DisplaySettingsManager>();
     return ExpansionTile(
       leading: const Icon(Icons.label_outline),
-      title: const Text('过滤标签设置'),
-      subtitle: const Text('设置顶部快捷过滤和列表项中显示的标签'),
+      title: const Text('过滤标签'),
       initiallyExpanded: _expanded,
       onExpansionChanged: (value) {
         setState(() {
@@ -1484,7 +1049,7 @@ class _ClearLogsTile extends StatelessWidget {
     try {
       final count = await LogFileService.instance.clearLogs();
       if (!context.mounted) return;
-      NotificationHelper.showInfo(context, '已清理日志文件 $count 个');
+      NotificationHelper.showSuccess(context, '已清理日志文件 $count 个');
     } catch (e) {
       if (!context.mounted) return;
       NotificationHelper.showError(context, '清理失败: $e');

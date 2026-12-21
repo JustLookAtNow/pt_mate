@@ -44,7 +44,6 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   intl: ^0.20.2
   http_parser: ^4.1.0
-  dynamic_color: ^2.1.0
   flutter_colorpicker: ^1.1.0
   url_launcher: ^6.3.3
   package_info_plus: ^10.2.2
@@ -62,7 +61,7 @@ dependencies:
   webview_flutter_android: ^4.14.1
   flutter_inappwebview: ^6.0.0
   beautiful_soup_dart: ^0.3.0
-  file_picker: ^13.4.1
+  file_picker: ^13.6.3
   webdav_client: ^1.2.2
   flutter_svg: ^2.5.1
   uuid: ^4.5.1
@@ -73,9 +72,8 @@ dependencies:
   share_plus: ^13.3.1
   xml: ^7.1.0
   html: ^0.15.7
-  flutter_widget_from_html_core: ^0.17.4
+  flutter_widget_from_html_core: ^0.18.0
   toastification: ^3.2.2
-  flutter_native_splash: ^2.4.1
 
 
 
@@ -89,7 +87,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-  flutter_launcher_icons: ^0.14.4  # 添加这一行
+  flutter_launcher_icons: ^0.14.4
 
 
 # For information on the generic Dart part of this file, see the
@@ -109,6 +107,7 @@ flutter:
   assets:
     - assets/
     - assets/logo/
+    - assets/pigeon/
     - assets/sites/
     - assets/sites_icon/
 
@@ -151,31 +150,19 @@ flutter_launcher_icons:
   remove_alpha_ios: true
   android: "launcher_icon"
   ios: true
-  image_path: "assets/logo/pt_mate_icon_opaque.png"
-  adaptive_icon_background: "#4D74FF"
-  adaptive_icon_foreground: "assets/logo/pt_mate_foreground.png"
+  image_path: "design/home/logo.png"
+  adaptive_icon_background: "#FFD340"
+  adaptive_icon_foreground: "design/home/illustrations/bird.png"
   min_sdk_android: 21 # android min sdk min:16, default 21
   web:
     generate: true
-    image_path: "mt.png"
-    background_color: "#hexcode"
-    theme_color: "#hexcode"
+    image_path: "design/home/logo.png"
+    background_color: "#FFD340"
+    theme_color: "#FFD340"
   windows:
     generate: true
-    image_path: "mt.png"
+    image_path: "design/home/logo.png"
     icon_size: 128 # min:48, max:256, default: 48
   macos:
     generate: true
-    image_path: "mt.png"
-
-flutter_native_splash:
-  color: "#4D74FF"
-  color_dark: "#4D74FF"
-  image: assets/logo/pt_mate_splash_trimmed.png
-  android: true
-  ios: true
-  web: false
-  android_12:
-    image: assets/logo/pt_mate_splash_trimmed.png
-    color: "#4D74FF"
-    color_dark: "#4D74FF"
+    image_path: "design/home/logo.png"

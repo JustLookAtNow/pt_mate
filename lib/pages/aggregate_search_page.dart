@@ -29,6 +29,7 @@ import '../widgets/torrent_list_item.dart';
 import '../widgets/torrent_cover_gallery_viewer.dart';
 import '../widgets/list_index_scroller.dart';
 import '../widgets/torrent_download_dialog.dart';
+import '../widgets/pigeon_dropdown.dart';
 import '../widgets/tag_filter_bar.dart';
 import 'torrent_detail_page.dart';
 
@@ -604,21 +605,15 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
         for (final entry in labels.entries)
           PopupMenuItem(
             value: entry.key,
-            child: Row(
-              children: [
-                Icon(
-                  entry.key == 'none'
-                      ? Icons.clear
-                      : provider.sortBy == entry.key && provider.sortAscending
-                      ? Icons.arrow_upward
-                      : Icons.arrow_downward,
-                  color: provider.sortBy == entry.key
-                      ? Theme.of(context).colorScheme.primary
-                      : null,
-                ),
-                const SizedBox(width: 8),
-                Text(entry.value),
-              ],
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: PigeonSortOption(
+              selected: provider.sortBy == entry.key,
+              label: entry.value,
+              icon: entry.key == 'none'
+                  ? Icons.clear
+                  : provider.sortBy == entry.key && provider.sortAscending
+                  ? Icons.arrow_upward
+                  : Icons.arrow_downward,
             ),
           ),
       ],
@@ -776,7 +771,11 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
       final message = result.errors.isEmpty
           ? '已恢复 ${siteIds.length} 个站点'
           : '重试完成：$recoveredCount 个站点恢复，${result.errors.length} 个仍未响应';
-      NotificationHelper.showInfo(context, message);
+      if (result.errors.isEmpty) {
+        NotificationHelper.showSuccess(context, message);
+      } else {
+        NotificationHelper.showWarning(context, message);
+      }
     } catch (e) {
       if (mounted && _isCurrentOperation(operationGeneration)) {
         NotificationHelper.showError(context, '重试失败站点失败：$e');
@@ -808,7 +807,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
     final provider = _provider;
     final strategyId = request.strategyId;
     if (strategyId == null || strategyId.isEmpty) {
-      NotificationHelper.showError(context, '请选择搜索策略');
+      NotificationHelper.showWarning(context, '请选择搜索策略');
       return;
     }
     _committedKeyword = request.keyword.trim();
@@ -1052,15 +1051,12 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
         ),
         confirm: (previewUrl) async {
           if (!mounted) return null;
-          return showDialog<Map<String, dynamic>>(
-            context: context,
-            builder: (_) => TorrentDownloadDialog(
-              torrentName: item.torrent.name,
-              downloadUrl: previewUrl,
-              includesPigGo: siteType == SiteType.piggo,
-              isGazelleSite: siteType.supportsGazelleDownloadToken,
-            ),
-          );
+          return TorrentDownloadDialog(
+            torrentName: item.torrent.name,
+            downloadUrl: previewUrl,
+            includesPigGo: siteType == SiteType.piggo,
+            isGazelleSite: siteType.supportsGazelleDownloadToken,
+          ).show(context);
         },
       );
 
@@ -1075,7 +1071,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
                 siteConfig: source,
               );
           if (mounted && savedPath != null) {
-            NotificationHelper.showInfo(context, '种子文件已保存到: $savedPath');
+            NotificationHelper.showSuccess(context, '种子文件已保存到: $savedPath');
           }
         },
         enqueueRemote: (url, options) async {
@@ -1178,7 +1174,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
       );
 
       if (mounted) {
-        NotificationHelper.showInfo(
+        NotificationHelper.showSuccess(
           context,
           '已成功发送"${item.torrent.name}"到 ${clientConfig.name}',
         );
@@ -1434,16 +1430,13 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
     );
 
     // 显示批量下载设置对话框
-    final result = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (context) => TorrentDownloadDialog(
-        itemCount: selectedItems.length,
-        includesPigGo: selectedItems.any(
-          (item) => sitesById[item.siteId]?.siteType == SiteType.piggo,
-        ),
-        isGazelleSite: hasGazelle,
+    final result = await TorrentDownloadDialog(
+      itemCount: selectedItems.length,
+      includesPigGo: selectedItems.any(
+        (item) => sitesById[item.siteId]?.siteType == SiteType.piggo,
       ),
-    );
+      isGazelleSite: hasGazelle,
+    ).show(context);
 
     if (result == null) return; // 用户取消了
 
@@ -1585,7 +1578,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
         });
 
         if (result.displayPath != null) {
-          NotificationHelper.showInfo(
+          NotificationHelper.showSuccess(
             context,
             result.usedZipFallback
                 ? '批量下载完成，已保存到: ${result.displayPath}'
@@ -1728,7 +1721,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
 
       if (batchProgress.failureCount == 0) {
         _closeBatchProgress();
-        NotificationHelper.showInfo(
+        NotificationHelper.showSuccess(
           context,
           message,
           duration: const Duration(seconds: 2),
@@ -1852,7 +1845,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
 
       // 显示成功提示
       if (mounted) {
-        NotificationHelper.showInfo(
+        NotificationHelper.showSuccess(
           context,
           newCollectionState ? '已收藏' : '已取消收藏',
           duration: const Duration(seconds: 1),

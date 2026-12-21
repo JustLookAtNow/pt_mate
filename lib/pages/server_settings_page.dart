@@ -1,3 +1,7 @@
+import '../widgets/pigeon_notice.dart';
+import '../widgets/pigeon_dropdown.dart';
+import '../widgets/pigeon_search_field.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
@@ -13,7 +17,7 @@ import '../utils/screen_utils.dart';
 import '../services/site_config_service.dart';
 import '../services/site_health_refresh_service.dart';
 import '../services/network/cookie_cloud_service.dart';
-import '../widgets/app_accent.dart';
+import '../widgets/pigeon.dart';
 import '../widgets/qb_speed_indicator.dart';
 import '../widgets/web_login_widget.dart';
 import '../widgets/responsive_layout.dart';
@@ -299,7 +303,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         ..addAll(siteIds);
     });
     try {
-      await SiteHealthRefreshService.instance.refreshAllSites(
+      final results = await SiteHealthRefreshService.instance.refreshAllSites(
         force: true,
         onStatus: (siteId, status) {
           if (!mounted) return;
@@ -316,7 +320,19 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         _batchRefreshingSiteIds.clear();
       });
       if (showNotification) {
-        NotificationHelper.showInfo(context, '站点信息获取完成');
+        final failures = results.values
+            .where((status) => !status.ok && !status.notApplicable)
+            .length;
+        if (failures > 0) {
+          NotificationHelper.showError(
+            context,
+            '$failures 个站点刷新失败',
+            detail: '请检查站点连接或登录状态',
+            action: (label: '重试', onPressed: _runHealthCheck),
+          );
+        } else {
+          NotificationHelper.showSuccess(context, '站点信息获取完成');
+        }
       }
     } catch (e) {
       if (!mounted) return;
@@ -325,7 +341,12 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         _batchRefreshingSiteIds.clear();
       });
       if (showNotification) {
-        NotificationHelper.showError(context, '刷新失败: $e');
+        NotificationHelper.showError(
+          context,
+          '刷新失败',
+          detail: e.toString(),
+          action: (label: '重试', onPressed: _runHealthCheck),
+        );
       }
     }
   }
@@ -338,7 +359,10 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       await appState.setActiveSite(siteId);
       setState(() => _activeSiteId = siteId);
       if (mounted) {
-        NotificationHelper.showInfo(context, '已切换活跃站点');
+        NotificationHelper.showInfo(
+          context,
+          '已切换到 ${appState.site?.name ?? '当前站点'}',
+        );
         // 切换站点成功后跳转回首页
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
@@ -379,7 +403,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         await StorageService.instance.deleteSiteConfig(site.id);
         await _loadSites();
         if (mounted) {
-          NotificationHelper.showInfo(context, '站点已删除');
+          NotificationHelper.showSuccess(context, '站点已删除');
         }
       } catch (e) {
         if (mounted) {
@@ -480,6 +504,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
   // 大屏右侧菜单按钮
   Widget _buildSiteMenuButton(SiteConfig site, bool isActive) {
     return PopupMenuButton<String>(
+      icon: const Icon(Icons.more_horiz),
       onSelected: (value) async {
         switch (value) {
           case 'activate':
@@ -652,7 +677,17 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       }
 
       if (!mounted) return;
-      NotificationHelper.showInfo(context, '站点已刷新');
+      final result = _healthStatuses[site.id];
+      if (result != null && !result.ok && !result.notApplicable) {
+        NotificationHelper.showError(
+          context,
+          '刷新失败',
+          detail: result.message ?? '无法连接 ${site.name}',
+          action: (label: '重试', onPressed: () => _refreshSingleSite(site)),
+        );
+      } else {
+        NotificationHelper.showSuccess(context, '站点已刷新');
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -660,7 +695,12 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         });
       }
       if (!mounted) return;
-      NotificationHelper.showError(context, '刷新失败: $e');
+      NotificationHelper.showError(
+        context,
+        '刷新失败',
+        detail: e.toString(),
+        action: (label: '重试', onPressed: () => _refreshSingleSite(site)),
+      );
     }
   }
 
@@ -688,7 +728,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
   }
 
   Widget _tableRow(List<Widget> cells, Widget trailing) {
-    const flex = [20, 15, 12, 12, 13, 9, 15];
+    const flex = [22, 14, 11, 11, 12, 9, 12, 11];
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 14, end: 5),
       child: Row(
@@ -701,7 +741,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
                 child: cells[i],
               ),
             ),
-          SizedBox(width: 36, child: trailing),
+          SizedBox(width: 96, child: trailing),
         ],
       ),
     );
@@ -710,29 +750,26 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
   Widget _buildTableHeader() {
     final colors = Theme.of(context).colorScheme;
     return ColoredBox(
-      color: siteTint(colors.surface, colors.primary, 0.10),
+      color: siteTint(colors.surface, colors.onSurface, 0.035),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 40),
         child: DefaultTextStyle(
           style: TextStyle(
-            fontSize: 12,
-            color: colors.primary,
-            fontWeight: FontWeight.w600,
+            fontSize: 14,
+            color: colors.onSurface,
+            fontWeight: FontWeight.w700,
           ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           child: _tableRow([
             const Padding(
-              padding: EdgeInsetsDirectional.only(start: 49),
+              padding: EdgeInsetsDirectional.only(start: 47),
               child: Text('站点信息'),
             ),
             const Text('状态'),
-            const Text('上传'),
-            const Text('下载'),
-            const Text('魔力值'),
-            const Text('分享率'),
-            const Text('更新时间', textAlign: TextAlign.end),
-          ], const SizedBox.shrink()),
+            for (final label in ['上传', '下载', '魔力值', '分享率', '最后访问', '更新'])
+              Text(label, textAlign: TextAlign.end),
+          ], const Center(child: Text('操作'))),
         ),
       ),
     );
@@ -753,10 +790,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
                 onReorderItem: (oldIndex, newIndex) {
                   setState(() {
                     final item = _sites.removeAt(oldIndex);
-                    _sites.insert(
-                      newIndex > oldIndex ? newIndex - 1 : newIndex,
-                      item,
-                    );
+                    _sites.insert(newIndex, item);
                   });
                 },
               ),
@@ -774,7 +808,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       controller: _siteListScrollController,
       padding: table
           ? EdgeInsets.zero
-          : const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          : const EdgeInsets.fromLTRB(12, 0, 12, 8),
       itemCount: sites.length,
       itemBuilder: (context, index) {
         final site = sites[index];
@@ -786,18 +820,11 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
     );
     if (!table) return Expanded(child: list);
 
-    final colors = Theme.of(context).colorScheme;
     return Expanded(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(26, 0, 26, 18),
-        child: Material(
-          color: colors.surfaceContainerLowest,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-              color: colors.outlineVariant.withValues(alpha: 0.55),
-            ),
-          ),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+        child: Card(
+          margin: EdgeInsets.zero,
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
@@ -1033,79 +1060,30 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
     );
   }
 
-  Widget _buildDateColumn(HealthStatus? hs) {
-    if (hs == null) {
-      return Align(
-        alignment: AlignmentDirectional.centerEnd,
-        child: Text(
-          '未连接',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            fontSize: 12,
-          ),
-        ),
-      );
-    }
+  String _lastAccess(HealthStatus? hs, {bool table = false}) {
+    final date = hs?.profile?.lastAccess?.toLocal();
+    if (date == null) return '—';
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(date.month)}-${two(date.day)}${table ? '\n' : ' '}${two(date.hour)}:${two(date.minute)}';
+  }
 
-    // 相对时间（上方）：显示数据更新/刷新时间
+  String _refreshTime(HealthStatus? hs) {
+    if (hs == null) return '—';
     final now = DateTime.now();
     final diff = now.difference(hs.updatedAt);
     String relativeTime;
     if (diff.inDays > 0) {
-      relativeTime = '${diff.inDays} 天 ${diff.inHours % 24} 小时前';
+      relativeTime = '${diff.inDays} 天前';
     } else if (diff.inHours > 0) {
       relativeTime = '${diff.inHours} 小时前';
     } else {
       relativeTime = diff.inMinutes > 0 ? '${diff.inMinutes} 分钟前' : '刚刚';
     }
 
-    // 绝对日期（下方）：如果有 lastAccess 则显示用户的最后访问时间，否则兜底显示更新日期
-    final dateToShow = hs.profile?.lastAccess ?? hs.updatedAt;
-    final dateString =
-        '${dateToShow.year}-${dateToShow.month.toString().padLeft(2, '0')}-${dateToShow.day.toString().padLeft(2, '0')}';
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(
-          relativeTime,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            fontSize: 12,
-          ),
-        ),
-        const SizedBox(height: 1),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            Icon(
-              Icons.schedule,
-              size: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                dateString,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontSize: 11,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
+    return relativeTime;
   }
 
-  Widget _buildSiteLogo(SiteConfig site, bool active) {
+  Widget _buildSiteLogo(SiteConfig site) {
     final colors = Theme.of(context).colorScheme;
     final accent = site.siteColor == null
         ? colors.primary
@@ -1124,45 +1102,22 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
 
     return SizedBox.square(
       dimension: 39,
-      child: Stack(
-        clipBehavior: Clip.none,
-        fit: StackFit.expand,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: siteTint(colors.surface, accent, 0.15),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(5),
-              child: cached != null
-                  ? image(cached)
-                  : FutureBuilder<String>(
-                      future: _getLogoPathFuture(site),
-                      builder: (_, snapshot) => image(
-                        snapshot.data ??
-                            'assets/sites_icon/_default_nexusphp.png',
-                      ),
-                    ),
-            ),
-          ),
-          if (active)
-            PositionedDirectional(
-              end: -3,
-              bottom: -2,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: colors.primary,
-                  border: Border.all(color: colors.surface, width: 1.4),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: siteTint(colors.surface, accent, 0.15),
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: cached != null
+              ? image(cached)
+              : FutureBuilder<String>(
+                  future: _getLogoPathFuture(site),
+                  builder: (_, snapshot) => image(
+                    snapshot.data ?? 'assets/sites_icon/_default_nexusphp.png',
+                  ),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: Icon(Icons.check, size: 10, color: colors.onPrimary),
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -1207,7 +1162,15 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
                     ),
                   )
                 else
-                  Icon(Icons.circle, size: 5, color: ink),
+                  Icon(
+                    health == null
+                        ? Icons.help_outline
+                        : canShowDetail
+                        ? Icons.warning_amber_rounded
+                        : Icons.check_circle,
+                    size: 13,
+                    color: ink,
+                  ),
                 const SizedBox(width: 4),
                 Flexible(
                   child: Text(
@@ -1249,22 +1212,20 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       colors.primary,
       colors.primary,
     ];
-    const icons = [
-      Icons.arrow_upward,
-      Icons.arrow_downward,
-      Icons.star,
-      Icons.trending_up,
-    ];
+    const labels = ['上传', '下载', '魔力值', '分享率'];
     return [
       for (var i = 0; i < values.length; i++)
         Row(
           mainAxisAlignment: table
-              ? MainAxisAlignment.start
-              : MainAxisAlignment.center,
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
           children: [
-            if (!table && profile != null) ...[
-              Icon(icons[i], size: 13, color: accents[i]),
-              const SizedBox(width: 3),
+            if (!table) ...[
+              Text(
+                labels[i],
+                style: TextStyle(fontSize: 12, color: accents[i]),
+              ),
+              const SizedBox(width: 8),
             ],
             Flexible(
               child: FittedBox(
@@ -1273,7 +1234,8 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
                   values[i],
                   maxLines: 1,
                   style: TextStyle(
-                    fontSize: table ? 13 : 12,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    fontSize: 14,
                     color: profile == null
                         ? colors.onSurfaceVariant
                         : i == 3
@@ -1299,11 +1261,15 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         _batchRefreshingSiteIds.contains(site.id);
     final status = _buildStatusChip(health, refreshing);
     final stats = _buildSiteStats(health?.profile, table: table);
-    final detail = Text(
-      health?.username ?? '未登录',
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant),
+    final actions = Row(
+      children: [
+        IconButton(
+          tooltip: '编辑站点',
+          icon: const Icon(Icons.edit_outlined, size: 19),
+          onPressed: () => _editSite(site),
+        ),
+        _buildSiteMenuButton(site, active),
+      ],
     );
     final name = Text(
       site.name,
@@ -1316,10 +1282,56 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       ),
     );
     final onTap = active ? null : () => _setActiveSite(site.id);
-    final surface = colors.surfaceContainerLowest;
-    final background = active
-        ? siteTint(surface, colors.primary, 0.11)
-        : surface;
+    const gold = Color(0xFFFFD338);
+    final identity = Row(
+      children: [
+        _buildSiteLogo(site),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                spacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  name,
+                  if (active)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: gold,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        '当前',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF101E46),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              if (health?.username?.isNotEmpty == true)
+                Text(
+                  health!.username!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final surface = Theme.of(context).cardTheme.color ?? colors.surface;
+    final background = active ? siteTint(surface, gold, 0.17) : surface;
 
     if (table) {
       return MediaQuery.withClampedTextScaling(
@@ -1334,32 +1346,25 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
                   bottom: BorderSide(
                     color: colors.outlineVariant.withValues(alpha: 0.33),
                   ),
-                  left: BorderSide(
-                    width: 3,
-                    color: active ? colors.primary : Colors.transparent,
-                  ),
                 ),
               ),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 65),
                 child: _tableRow([
-                  Row(
-                    children: [
-                      _buildSiteLogo(site, active),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [name, const SizedBox(height: 2), detail],
-                        ),
-                      ),
-                    ],
-                  ),
+                  identity,
                   status,
                   ...stats,
-                  _buildDateColumn(health),
-                ], _buildSiteMenuButton(site, active)),
+                  Text(
+                    _lastAccess(health, table: true),
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  Text(
+                    _refreshTime(health),
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ], actions),
               ),
             ),
           ),
@@ -1367,20 +1372,15 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       );
     }
 
-    final radius = BorderRadius.circular(15);
+    final radius = BorderRadius.circular(16);
     final card = Card(
       margin: EdgeInsets.zero,
-      color: background,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: BorderSide(
-          color: active
-              ? colors.primary.withValues(alpha: 0.65)
-              : colors.outlineVariant.withValues(alpha: 0.5),
-          width: active ? 1.3 : 1,
-        ),
-      ),
+      shape: active
+          ? RoundedRectangleBorder(
+              borderRadius: radius,
+              side: const BorderSide(color: gold, width: 1.5),
+            )
+          : null,
       child: InkWell(
         borderRadius: radius,
         onTap: onTap,
@@ -1391,56 +1391,37 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
             children: [
               Row(
                 children: [
-                  _buildSiteLogo(site, active),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        name,
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Flexible(child: detail),
-                            const SizedBox(width: 8),
-                            Flexible(flex: 2, child: status),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
+                  Expanded(child: identity),
+                  const SizedBox(width: 4),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 100),
-                    child: _buildDateColumn(health),
+                    constraints: const BoxConstraints(maxWidth: 86),
+                    child: status,
                   ),
+                  actions,
                 ],
               ),
-              const SizedBox(height: 10),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: siteTint(background, colors.primary, 0.055),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 29),
+              for (var i = 0; i < 4; i += 2)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 4,
+                    horizontal: 8,
+                  ),
                   child: Row(
                     children: [
-                      for (var i = 0; i < stats.length; i++) ...[
-                        if (i > 0)
-                          SizedBox(
-                            height: 14,
-                            child: VerticalDivider(
-                              width: 1,
-                              color: colors.outlineVariant.withValues(
-                                alpha: 0.5,
-                              ),
-                            ),
-                          ),
-                        Expanded(child: stats[i]),
-                      ],
+                      Expanded(child: stats[i]),
+                      const SizedBox(width: 24),
+                      Expanded(child: stats[i + 1]),
                     ],
                   ),
+                ),
+              const Divider(height: 16),
+              DefaultTextStyle(
+                style: Theme.of(context).textTheme.bodySmall!,
+                child: Row(
+                  children: [
+                    Expanded(child: Text('最后访问 ${_lastAccess(health)}')),
+                    Text(health == null ? '刷新 —' : '${_refreshTime(health)}刷新'),
+                  ],
                 ),
               ),
             ],
@@ -1468,7 +1449,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       await StorageService.instance.saveSiteConfigs(
         _sites.map((site) => site.copyWith(apiKey: null)).toList(),
       );
-      if (mounted) NotificationHelper.showInfo(context, '已保存自定义排序');
+      if (mounted) NotificationHelper.showSuccess(context, '已保存自定义排序');
     } catch (e) {
       if (mounted) NotificationHelper.showError(context, '保存失败: $e');
     } finally {
@@ -1491,17 +1472,12 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
     });
   }
 
-  RoundedRectangleBorder get _actionShape =>
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(11));
-
-  Widget _buildActionButtons({required bool inline}) {
-    final refresh = FilledButton.tonalIcon(
+  Widget _buildSearchBar({required bool inlineActions}) {
+    final refresh = OutlinedButton.icon(
       onPressed: _healthChecking ? null : _runHealthCheck,
-      style: FilledButton.styleFrom(
-        shape: _actionShape,
-        visualDensity: VisualDensity.standard,
+      style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 9),
       ),
       icon: _healthChecking
           ? const SizedBox.square(
@@ -1509,13 +1485,12 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : const Icon(Icons.refresh, size: 18),
-      label: Text(_healthChecking ? '刷新中…' : '刷新'),
+      label: const Text('刷新'),
     );
     final add = FilledButton.icon(
       key: const ValueKey('add-site-button'),
       onPressed: _addSite,
       style: FilledButton.styleFrom(
-        shape: _actionShape,
         visualDensity: VisualDensity.standard,
         minimumSize: const Size(0, 44),
         padding: const EdgeInsets.symmetric(horizontal: 13),
@@ -1523,115 +1498,74 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       icon: const Icon(Icons.add, size: 18),
       label: const Text('添加站点'),
     );
-    return Row(
-      mainAxisSize: inline ? MainAxisSize.min : MainAxisSize.max,
-      children: [
-        if (inline) refresh else Expanded(flex: 3, child: refresh),
-        const SizedBox(width: 10),
-        if (inline) add else Expanded(flex: 5, child: add),
-      ],
-    );
-  }
 
-  Widget _buildSearchBar({required bool desktop, required bool inlineActions}) {
-    final colors = Theme.of(context).colorScheme;
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(11),
-      borderSide: BorderSide(color: colors.outlineVariant),
-    );
-    final search = TextField(
+    final search = PigeonSearchField(
       controller: _searchController,
+      hint: '搜索站点名称',
       focusNode: _searchFocusNode,
       onChanged: (value) => setState(() => _searchQuery = value),
-      style: Theme.of(context).textTheme.bodyMedium,
-      decoration: InputDecoration(
-        hintText: '搜索站点名称',
-        prefixIcon: Icon(Icons.search, size: 19, color: colors.primary),
-        prefixIconConstraints: const BoxConstraints(minWidth: 40),
-        isDense: true,
-        filled: true,
-        fillColor: colors.surfaceContainerLowest,
-        constraints: const BoxConstraints(minHeight: 42),
-        contentPadding: const EdgeInsets.symmetric(
-          vertical: 13,
-          horizontal: 10,
-        ),
-        border: border,
-        enabledBorder: border.copyWith(
-          borderSide: desktop
-              ? BorderSide(color: colors.outlineVariant.withValues(alpha: 0.6))
-              : BorderSide.none,
-        ),
-      ),
     );
 
-    final sort = OutlinedButton.icon(
-      onPressed: () => setState(() {
-        _sitesBackup = List<SiteConfig>.from(_sites);
-        _reorderMode = true;
-      }),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: desktop ? colors.primary : AppAccentBanner.foreground,
-        backgroundColor: desktop
-            ? colors.surfaceContainerLowest
-            : Colors.white.withValues(alpha: 0.10),
-        side: BorderSide(
-          color: desktop
-              ? colors.outlineVariant
-              : Colors.white.withValues(alpha: 0.35),
-        ),
-        shape: _actionShape,
-        padding: const EdgeInsets.symmetric(horizontal: 11),
-        minimumSize: const Size(0, 44),
-        visualDensity: VisualDensity.standard,
-      ),
-      icon: const Icon(Icons.sort, size: 18),
-      label: const Text('排序'),
+    void startReorder() => setState(() {
+      _sitesBackup = List<SiteConfig>.from(_sites);
+      _reorderMode = true;
+    });
+    const sortIcon = Icon(Icons.sort, size: 18);
+    const sortLabel = Text('排序');
+    final sortStyle = OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 11),
+      minimumSize: const Size(0, 44),
+      visualDensity: VisualDensity.standard,
     );
-
-    final filters = Row(
-      children: [
-        if (inlineActions)
-          Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360),
-              child: search,
-            ),
+    final sort = inlineActions
+        ? OutlinedButton.icon(
+            onPressed: startReorder,
+            style: sortStyle,
+            icon: sortIcon,
+            label: sortLabel,
           )
-        else
-          Expanded(child: search),
-        if (!_reorderMode) ...[const SizedBox(width: 8), sort],
-      ],
-    );
-    final row = inlineActions && !_reorderMode
-        ? Row(
+        : FilledButton.icon(
+            onPressed: startReorder,
+            style: sortStyle,
+            icon: sortIcon,
+            label: sortLabel,
+          );
+
+    if (!_reorderMode) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Expanded(child: filters),
-              const SizedBox(width: 12),
-              _buildActionButtons(inline: true),
+              Expanded(child: search),
+              const SizedBox(width: 6),
+              refresh,
+              const SizedBox(width: 6),
+              sort,
+              if (inlineActions) ...[const SizedBox(width: 10), add],
             ],
-          )
-        : filters;
-    if (!_reorderMode) return row;
+          ),
+          if (!inlineActions) ...[const SizedBox(height: 6), add],
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        row,
-        const SizedBox(height: 8),
         Wrap(
           alignment: WrapAlignment.end,
           spacing: 8,
           children: [
             FilledButton.icon(
               onPressed: _finishReorder,
-              style: FilledButton.styleFrom(shape: _actionShape),
+
               icon: const Icon(Icons.check),
               label: const Text('完成'),
             ),
             FilledButton.tonalIcon(
               onPressed: _cancelReorder,
-              style: FilledButton.styleFrom(shape: _actionShape),
+
               icon: const Icon(Icons.close),
               label: const Text('取消'),
             ),
@@ -1641,166 +1575,45 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
     );
   }
 
-  Widget _buildTopBar({required bool desktop, required bool inlineActions}) {
-    final toolbar = _buildSearchBar(
-      desktop: desktop,
-      inlineActions: inlineActions,
-    );
-    if (!desktop) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: AppAccentBanner(
-          showArcs: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 5, 16, 12),
-            child: toolbar,
-          ),
-        ),
-      );
-    }
-
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(26, 22, 26, 16),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(19),
-        child: AppAccentBanner(
-          tonal: true,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: siteTint(colors.surface, colors.primary, 0.24),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        Icons.dns_outlined,
-                        size: 21,
-                        color: colors.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        '站点配置',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: colors.onSurface,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                toolbar,
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBottomActions() {
-    final colors = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: siteTint(colors.surface, colors.primary, 0.04),
-        border: Border(
-          top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.55)),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
-        child: _buildActionButtons(inline: false),
-      ),
-    );
-  }
-
-  PreferredSizeWidget _buildAppBar(BuildContext context, bool desktop) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final titleStyle = theme.textTheme.titleLarge?.copyWith(
-      fontWeight: FontWeight.bold,
-    );
-    if (!desktop) {
-      return buildAccentAppBar(
-        context,
-        title: const Text('站点配置'),
-        titleTextStyle: titleStyle,
-        actions: const [QbSpeedIndicator()],
-      );
-    }
-
-    return AppBar(
-      backgroundColor: colors.surface,
-      foregroundColor: colors.onSurface,
-      surfaceTintColor: Colors.transparent,
-      scrolledUnderElevation: 0,
-      iconTheme: IconThemeData(color: colors.onSurface),
-      actionsIconTheme: IconThemeData(color: colors.onSurface),
-      titleTextStyle: titleStyle?.copyWith(color: colors.onSurface),
-      title: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(9),
-            child: Image.asset(
-              'assets/logo/pt_mate_icon_opaque.png',
-              width: 32,
-              height: 32,
-              excludeFromSemantics: true,
-            ),
-          ),
-          const SizedBox(width: 10),
-          const Text('PT Mate'),
-        ],
-      ),
-      actions: const [QbSpeedIndicator()],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final desktop = ScreenUtils.isLargeScreen(context);
-    final colors = Theme.of(context).colorScheme;
+
     return ResponsiveLayout(
       currentRoute: '/server_settings',
-      appBar: _buildAppBar(context, desktop),
-      body: ColoredBox(
-        color: siteTint(colors.surfaceContainerLowest, colors.primary, 0.04),
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : PopScope(
-                canPop: !_searchFocusNode.hasFocus,
-                onPopInvokedWithResult: (didPop, _) {
-                  if (!didPop && _searchFocusNode.hasFocus) {
-                    _searchFocusNode.unfocus();
-                  }
+      appBar: PigeonHeader(title: '站点配置', actions: const [QbSpeedIndicator()]),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : PopScope(
+              canPop: !_searchFocusNode.hasFocus,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop && _searchFocusNode.hasFocus) {
+                  _searchFocusNode.unfocus();
+                }
+              },
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final table = desktop && constraints.maxWidth >= 840;
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: desktop ? 24 : 12,
+                          vertical: 10,
+                        ),
+                        child: _buildSearchBar(
+                          inlineActions: desktop && constraints.maxWidth >= 640,
+                        ),
+                      ),
+                      if (_sites.isEmpty)
+                        _buildEmptyState()
+                      else
+                        _buildSiteList(table: table),
+                    ],
+                  );
                 },
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final table = desktop && constraints.maxWidth >= 730;
-                    return Column(
-                      children: [
-                        _buildTopBar(desktop: desktop, inlineActions: table),
-                        if (_sites.isEmpty)
-                          _buildEmptyState()
-                        else
-                          _buildSiteList(table: table),
-                        if (!table && !_reorderMode) _buildBottomActions(),
-                      ],
-                    );
-                  },
-                ),
               ),
-      ),
+            ),
     );
   }
 }
@@ -1887,7 +1700,7 @@ class _CategoryEditDialogState extends State<_CategoryEditDialog> {
             final name = _nameController.text.trim();
             final parameters = _parametersController.text.trim();
             if (name.isEmpty || parameters.isEmpty) {
-              NotificationHelper.showError(context, '请填写完整信息');
+              NotificationHelper.showWarning(context, '请填写完整信息');
               return;
             }
             final result = widget.category.copyWith(
@@ -1907,7 +1720,14 @@ class SiteEditPage extends StatefulWidget {
   final SiteConfig? site;
   final VoidCallback? onSaved;
 
-  const SiteEditPage({super.key, this.site, this.onSaved});
+  final bool openLogin;
+
+  const SiteEditPage({
+    super.key,
+    this.site,
+    this.onSaved,
+    this.openLogin = false,
+  });
 
   @override
   State<SiteEditPage> createState() => _SiteEditPageState();
@@ -1935,7 +1755,8 @@ class _SiteEditPageState extends State<SiteEditPage> {
   bool _isCustomSite = true; // 是否选择自定义站点
   bool _hasUserMadeSelection = false; // 用户是否已经做出选择（预设或自定义）
   String? _selectedTemplateUrl; // 从多URL模板中选择的URL
-  bool _showPresetList = true; // 控制预设站点列表的显示/隐藏
+  bool _showApiKey = false;
+  bool _showPresetList = true;
   bool _showManualCookieInput = false; // 是否展示手动输入cookie框
   Color? _siteColor; // 站点颜色（编辑页）
   String? _newSiteId; // 新建站点时保持稳定的ID
@@ -1945,12 +1766,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
   void initState() {
     super.initState();
 
-    // 如果是编辑模式，默认不展开预设站点列表
-    if (widget.site != null) {
-      _showPresetList = false;
-    }
-
-    _loadPresetSites();
+    final presets = _loadPresetSites();
 
     // 添加预设站点搜索监听器
     _presetSearchController.addListener(_filterPresetSites);
@@ -1959,7 +1775,10 @@ class _SiteEditPageState extends State<SiteEditPage> {
         'site-${DateTime.now().millisecondsSinceEpoch}-${Random().nextInt(1000)}';
 
     if (widget.site != null) {
-      // 编辑现有站点时，先保存原始数据，但不立即填充到UI字段
+      _showPresetList = false;
+      _hasUserMadeSelection = true;
+      _nameController.text = widget.site!.name;
+      _baseUrlController.text = widget.site!.baseUrl;
       _apiKeyController.text = widget.site!.apiKey ?? '';
       _passKeyController.text = widget.site!.passKey ?? '';
       _cookieController.text = widget.site!.cookie ?? '';
@@ -1971,29 +1790,37 @@ class _SiteEditPageState extends State<SiteEditPage> {
           ? Color(widget.site!.siteColor!)
           : null;
 
-      // 检查是否是预设站点，这会根据检测结果填充相应字段
-      _checkIfPresetSite();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _checkCookieCloudUpdateOnOpen();
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (widget.openLogin &&
+            (Platform.isAndroid || Platform.isIOS) &&
+            _selectedSiteType?.usesCookieAuthentication == true) {
+          await presets;
+          if (mounted) await _openWebLogin();
+        } else {
+          await _checkCookieCloudUpdateOnOpen();
+        }
       });
-    } else {
-      // 新建站点时，查询分类配置初始为空，字段保持空白
-      _searchCategories = [];
-      _hasUserMadeSelection = false; // 新建站点时用户还未做出选择
-      // 不设置默认的 _selectedSiteType，让用户选择后再设置
-      _siteColor = null;
     }
   }
 
   Future<void> _loadPresetSites() async {
     try {
       final templates = await SiteConfigService.loadPresetSiteTemplates();
-      setState(() {
-        _presetTemplates = templates;
-        _filteredPresetTemplates = templates; // 初始化过滤模板列表
-      });
+      if (!mounted) return;
+      _presetTemplates = templates;
+      final site = widget.site;
+      if (site != null &&
+          templates.any(
+            (template) =>
+                template.id == site.templateId &&
+                template.baseUrls.contains(site.baseUrl),
+          )) {
+        _isCustomSite = false;
+        _selectedTemplateUrl = site.baseUrl;
+      }
+      _filterPresetSites();
     } catch (e) {
-      // 加载失败时使用空列表
+      if (!mounted) return;
       setState(() {
         _presetTemplates = [];
         _filteredPresetTemplates = [];
@@ -2068,49 +1895,6 @@ class _SiteEditPageState extends State<SiteEditPage> {
     });
   }
 
-  void _checkIfPresetSite() {
-    if (widget.site != null) {
-      bool foundPreset = false;
-
-      // 检查模板格式（所有预设站点现在都是模板格式）
-      for (final template in _presetTemplates) {
-        if (template.baseUrls.contains(widget.site!.baseUrl)) {
-          setState(() {
-            _isCustomSite = false;
-            _selectedSiteType = template.siteType;
-            _hasUserMadeSelection = true;
-            _selectedTemplateUrl = widget.site!.baseUrl;
-            // 填充模板信息
-            _nameController.text = template.name;
-            _baseUrlController.text = widget.site!.baseUrl;
-          });
-          foundPreset = true;
-          break;
-        }
-      }
-
-      // 如果没有找到匹配的预设站点，则设为自定义，填充原始站点信息
-      if (!foundPreset) {
-        setState(() {
-          _isCustomSite = true;
-          _selectedTemplateUrl = null;
-          _hasUserMadeSelection = true; // 编辑现有站点时用户已经有选择
-          // 填充原始站点的自定义配置信息
-          _nameController.text = widget.site!.name;
-          _baseUrlController.text = widget.site!.baseUrl;
-        });
-      }
-    } else {
-      // 新建站点时默认为自定义，清空字段
-      setState(() {
-        _isCustomSite = true;
-        _selectedTemplateUrl = null;
-        _nameController.clear();
-        _baseUrlController.clear();
-      });
-    }
-  }
-
   void _selectCustomSite() {
     setState(() {
       // 选择自定义 - 清空所有字段
@@ -2118,7 +1902,9 @@ class _SiteEditPageState extends State<SiteEditPage> {
       _selectedTemplateUrl = null;
       _selectedSiteType = SiteType.mteam; // 默认类型
       _searchCategories = [];
-      _hasUserMadeSelection = true; // 用户已做出选择
+      _hasUserMadeSelection = true;
+      _showPresetList = false;
+      _showApiKey = false;
       _loadDefaultFeatures(_selectedSiteType!);
 
       // 清空自定义字段
@@ -2141,7 +1927,9 @@ class _SiteEditPageState extends State<SiteEditPage> {
       _selectedSiteType = template.siteType;
       _searchCategories = [];
       _siteFeatures = template.features;
-      _hasUserMadeSelection = true; // 用户已做出选择
+      _hasUserMadeSelection = true;
+      _showPresetList = false;
+      _showApiKey = false;
 
       // 填充模板站点信息到字段中
       _nameController.text = template.name;
@@ -2161,6 +1949,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
         "",
         siteType,
       );
+      if (!mounted) return;
       if (defaultTemplate?.features != null) {
         setState(() {
           _siteFeatures = defaultTemplate!.features;
@@ -2184,6 +1973,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
         });
       }
     } catch (e) {
+      if (!mounted) return;
       // 加载失败时使用硬编码的默认值
       setState(() {
         _siteFeatures = siteType == SiteType.nexusphp
@@ -2249,7 +2039,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
       );
       return SiteConfig(
         id: id,
-        name: template.name,
+        name: _nameController.text,
         baseUrl: _selectedTemplateUrl!,
         apiKey: _apiKeyController.text.trim(),
         passKey: _passKeyController.text.trim().isEmpty
@@ -2331,7 +2121,13 @@ class _SiteEditPageState extends State<SiteEditPage> {
       // Cookie认证站点需要Cookie
       if (_savedCookie == null || _savedCookie!.isEmpty) {
         if (mounted) {
-          NotificationHelper.showError(context, '请先完成登录获取Cookie');
+          NotificationHelper.showWarning(
+            context,
+            '请先完成登录获取Cookie',
+            action: Platform.isAndroid || Platform.isIOS
+                ? (label: '去登录', onPressed: _openWebLogin)
+                : null,
+          );
         }
         return;
       }
@@ -2339,7 +2135,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
       // 其他类型需要API Key
       if (_apiKeyController.text.trim().isEmpty) {
         if (mounted) {
-          NotificationHelper.showError(context, '请先填写API Key');
+          NotificationHelper.showWarning(context, '请先填写API Key');
         }
         return;
       }
@@ -2357,7 +2153,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
       });
 
       if (mounted) {
-        NotificationHelper.showInfo(
+        NotificationHelper.showSuccess(
           context,
           '已成功加载 ${categories.length} 个分类配置',
         );
@@ -2380,12 +2176,15 @@ class _SiteEditPageState extends State<SiteEditPage> {
     bool value,
     ValueChanged<bool>? onChanged,
   ) {
-    return SwitchListTile(
-      title: Text(title),
-      subtitle: Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
-      value: value,
-      onChanged: onChanged,
-      contentPadding: EdgeInsets.zero,
+    return Tooltip(
+      message: subtitle,
+      child: SwitchListTile(
+        dense: true,
+        title: Text(title, style: Theme.of(context).textTheme.bodyMedium),
+        value: value,
+        onChanged: onChanged,
+        contentPadding: EdgeInsets.zero,
+      ),
     );
   }
 
@@ -2650,7 +2449,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
       }
 
       if (mounted) {
-        NotificationHelper.showInfo(
+        NotificationHelper.showSuccess(
           context,
           widget.site != null ? '站点已更新' : '站点已添加',
         );
@@ -2664,66 +2463,125 @@ class _SiteEditPageState extends State<SiteEditPage> {
     }
   }
 
-  Widget _buildTemplateListTile(SiteConfigTemplate template) {
-    final isSelected =
-        !_isCustomSite &&
-        _selectedTemplateUrl != null &&
-        template.baseUrls.contains(_selectedTemplateUrl);
-
-    return ExpansionTile(
-      leading: Icon(
-        Icons.public,
-        color: Theme.of(context).colorScheme.secondary,
-        size: 20,
+  Widget _presetPicker(bool desktop) {
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: desktop ? 24 : 12,
+        vertical: 12,
       ),
-      title: Text(template.name, style: const TextStyle(fontSize: 14)),
-      subtitle: Text(
-        '${template.baseUrls.length} 个地址 (${template.siteType.displayName})',
-        style: const TextStyle(fontSize: 12),
+      child: Column(
+        children: [
+          PigeonSearchField(
+            controller: _presetSearchController,
+            hint: '搜索预设站点',
+          ),
+          const SizedBox(height: 12),
+          if (_filteredPresetTemplates.isEmpty &&
+              _presetSearchController.text.isNotEmpty)
+            const Text('未找到匹配的预设站点'),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final gap = desktop ? 16.0 : 8.0;
+                return GridView.builder(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: desktop
+                        ? (box.maxWidth / 280).floor().clamp(2, 3)
+                        : 1,
+                    mainAxisExtent: desktop ? 88 : 68,
+                    mainAxisSpacing: gap,
+                    crossAxisSpacing: gap,
+                  ),
+                  itemCount: _filteredPresetTemplates.length + 1,
+                  itemBuilder: (context, index) {
+                    final template = index == 0
+                        ? null
+                        : _filteredPresetTemplates[index - 1];
+                    final name = template?.name ?? '自定义';
+                    final accent = Colors
+                        .primaries[name.hashCode % Colors.primaries.length];
+                    final fallback = Center(
+                      child: Text(
+                        name.characters.take(2).toString().toUpperCase(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    );
+                    return Card(
+                      margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      child: Center(
+                        child: ListTile(
+                          leading: Container(
+                            width: 42,
+                            height: 42,
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: template == null
+                                  ? Border.all(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .outline,
+                                    )
+                                  : null,
+                              gradient: template == null
+                                  ? null
+                                  : LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        accent.shade300,
+                                        accent.shade700,
+                                      ],
+                                    ),
+                            ),
+                            child: template == null
+                                ? const Icon(Icons.add)
+                                : template.logo == null
+                                ? fallback
+                                : Image.asset(
+                                    template.logo!,
+                                    errorBuilder: (_, _, _) => fallback,
+                                  ),
+                          ),
+                          title: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            template?.siteType.displayName ?? '手动配置站点信息',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          dense: !desktop,
+                          onTap: template == null
+                              ? _selectCustomSite
+                              : template.baseUrls.isEmpty
+                              ? null
+                              : () => _selectPresetTemplate(
+                                  template,
+                                  template.baseUrls.contains(
+                                        template.primaryUrl,
+                                      )
+                                      ? template.primaryUrl!
+                                      : template.baseUrls.first,
+                                ),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
-      initiallyExpanded: isSelected,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      childrenPadding: EdgeInsets.zero,
-      children: template.baseUrls.map((url) {
-        final isUrlSelected = !_isCustomSite && _selectedTemplateUrl == url;
-        return ListTile(
-          leading: Icon(
-            url == template.primaryUrl ? Icons.star : Icons.link,
-            color: url == template.primaryUrl
-                ? Theme.of(context).colorScheme.primary
-                : Theme.of(context).colorScheme.onSurfaceVariant,
-            size: 16,
-          ),
-          title: Text(url, style: const TextStyle(fontSize: 13)),
-          subtitle: url == template.primaryUrl
-              ? const Text('主要地址', style: TextStyle(fontSize: 11))
-              : null,
-          selected: isUrlSelected,
-          onTap: () {
-            _selectPresetTemplate(template, url);
-            // 选中后收起下拉框
-            _presetSearchController.clear();
-            setState(() {
-              _filteredPresetTemplates = _presetTemplates
-                  .where((template) => template.isShow)
-                  .toList();
-              _showPresetList = false; // 收起列表
-            });
-          },
-          contentPadding: const EdgeInsets.only(
-            left: 48,
-            right: 16,
-            top: 2,
-            bottom: 2,
-          ),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          dense: true,
-          visualDensity: VisualDensity.compact,
-        );
-      }).toList(),
     );
   }
 
@@ -2780,166 +2638,55 @@ class _SiteEditPageState extends State<SiteEditPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: buildAccentAppBar(
-        context,
-        title: Text(widget.site != null ? '编辑服务器' : '添加服务器'),
-        actions: const [QbSpeedIndicator()],
-      ),
-      body: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.only(
-            left: 16,
-            top: 16,
-            right: 16,
-            bottom: _hasUserMadeSelection ? 160 : 16,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 预设站点选择（第一位）
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.language,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '选择站点',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.bold),
-                          ),
-                        ],
+    final desktop = ScreenUtils.isLargeScreen(context);
+    final title = widget.site == null ? '添加站点' : '编辑站点';
+    if (_showPresetList) {
+      return ResponsiveLayout(
+        subpage: true,
+        currentRoute: '/server_settings',
+        appBar: PigeonHeader(
+          title: title,
+          leading: _hasUserMadeSelection
+              ? BackButton(
+                  onPressed: () => setState(() => _showPresetList = false),
+                )
+              : null,
+        ),
+        body: _presetPicker(desktop),
+      );
+    }
+    return _buildForm(desktop, title);
+  }
+
+  Widget _buildBasicInfo() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '基本信息',
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
-                      const SizedBox(height: 16),
-
-                      // 搜索框
-                      TextField(
-                        controller: _presetSearchController,
-                        decoration: InputDecoration(
-                          labelText: '搜索预设站点',
-                          hintText: '输入站点名称、地址或类型进行搜索',
-                          prefixIcon: const Icon(Icons.search),
-                          border: const OutlineInputBorder(),
-                          suffixIcon: _showPresetList
-                              ? IconButton(
-                                  tooltip: '收起',
-                                  icon: const Icon(Icons.keyboard_arrow_up),
-                                  onPressed: () {
-                                    setState(() {
-                                      _showPresetList = false;
-                                    });
-                                    FocusScope.of(context).unfocus();
-                                  },
-                                )
-                              : const Icon(Icons.keyboard_arrow_down),
-                        ),
-                        onTap: () {
-                          setState(() {
-                            _showPresetList = true;
-                          });
-                        },
-                        onChanged: (value) {
-                          setState(() {
-                            _showPresetList = true;
-                          });
-                        },
-                      ),
-                      const SizedBox(height: 8),
-
-                      // 预设站点列表（只在_showPresetList为true时显示）
-                      if (_showPresetList)
-                        Container(
-                          constraints: const BoxConstraints(maxHeight: 400),
-                          child: SingleChildScrollView(
-                            child: Column(
-                              children: [
-                                // 自定义选项（始终显示在第一位）
-                                ListTile(
-                                  leading: const Icon(Icons.add_circle_outline),
-                                  title: const Text('自定义'),
-                                  subtitle: const Text('手动配置站点信息'),
-                                  selected: _isCustomSite,
-                                  onTap: () {
-                                    _selectCustomSite();
-                                    // 选中后收起下拉框
-                                    _presetSearchController.clear();
-                                    setState(() {
-                                      _filteredPresetTemplates =
-                                          _presetTemplates
-                                              .where(
-                                                (template) => template.isShow,
-                                              )
-                                              .toList();
-                                      _showPresetList = false; // 收起列表
-                                    });
-                                  },
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  dense: true,
-                                  visualDensity: VisualDensity.compact,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 4,
-                                  ),
-                                ),
-
-                                // 分隔线
-                                if (_filteredPresetTemplates.isNotEmpty) ...[
-                                  const Divider(height: 1),
-
-                                  // 过滤后的预设模板列表（新格式，支持多URL）
-                                  ..._filteredPresetTemplates.map(
-                                    (template) =>
-                                        _buildTemplateListTile(template),
-                                  ),
-                                ],
-
-                                // 无搜索结果提示
-                                if (_filteredPresetTemplates.isEmpty &&
-                                    _presetSearchController.text.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Text(
-                                      '未找到匹配的预设站点',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.copyWith(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                    ),
+                    IconButton(
+                      tooltip: '选择站点',
+                      onPressed: () => setState(() => _showPresetList = true),
+                      icon: const Icon(Icons.swap_horiz),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 16),
-
-              // 自定义配置（当用户做出选择后显示，无论是预设还是自定义）
-              if (_hasUserMadeSelection) ...[
-                // 网站类型选择
-                DropdownButtonFormField<SiteType>(
+                const Text('网站类型'), const SizedBox(height: 6),
+                PigeonDropdown<SiteType>(
                   initialValue: _selectedSiteType,
-                  decoration: const InputDecoration(
-                    labelText: '网站类型',
-                    border: OutlineInputBorder(),
-                  ),
                   items: SiteType.values
                       // 已保存的 Web 站点仍需保留当前项，避免编辑页的
                       // DropdownButton 与 initialValue 不匹配。
@@ -2974,66 +2721,14 @@ class _SiteEditPageState extends State<SiteEditPage> {
                         },
                 ),
                 const SizedBox(height: 16),
-                // 站点颜色选择
-                Row(
-                  children: [
-                    Text('站点颜色', style: Theme.of(context).textTheme.bodyMedium),
-                    const SizedBox(width: 6),
-                    GestureDetector(
-                      onTap: () async {
-                        final picked = await showDialog<Color>(
-                          context: context,
-                          builder: (context) => _SiteColorPickerDialog(
-                            initialColor:
-                                _siteColor ??
-                                Theme.of(context).colorScheme.primary,
-                          ),
-                        );
-                        if (picked != null) {
-                          setState(() => _siteColor = picked);
-                        }
-                      },
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color:
-                              _siteColor ??
-                              Theme.of(context).colorScheme.primary,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Theme.of(context).colorScheme.outline,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        _siteColor != null
-                            ? (() {
-                                final argb = _siteColor!.toARGB32();
-                                return '#${argb.toRadixString(16).padLeft(8, '0').toUpperCase()}';
-                              })()
-                            : '未设置（使用默认哈希色）',
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+                const Text('站点名称'), const SizedBox(height: 6),
                 TextFormField(
                   controller: _nameController,
                   readOnly: !_isCustomSite,
                   decoration: InputDecoration(
-                    labelText: '站点名称',
-                    border: const OutlineInputBorder(),
-                    filled: !_isCustomSite,
-                    fillColor: !_isCustomSite
-                        ? Theme.of(context).colorScheme.surfaceContainerHighest
-                              .withValues(alpha: 0.3)
-                        : null,
+                    fillColor: _isCustomSite
+                        ? null
+                        : Theme.of(context).colorScheme.surfaceContainerHigh,
                   ),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
@@ -3043,15 +2738,61 @@ class _SiteEditPageState extends State<SiteEditPage> {
                   },
                 ),
                 const SizedBox(height: 16),
-                // Base URL字段 - 根据是否选择模板显示不同的UI
+                const Text('站点颜色'),
+                Wrap(
+                  children: [
+                    for (final color in const [
+                      Color(0xffff972c),
+                      Color(0xffffd338),
+                      Color(0xff8ada46),
+                      Color(0xff1689ff),
+                      Color(0xffb582ef),
+                      Color(0xffff80ac),
+                    ])
+                      IconButton(
+                        tooltip:
+                            '#${color.toARGB32().toRadixString(16).substring(2)}',
+                        onPressed: () => setState(() => _siteColor = color),
+                        icon: CircleAvatar(
+                          radius: 15,
+                          backgroundColor: color,
+                          child: _siteColor == color
+                              ? const Icon(
+                                  Icons.check,
+                                  color: Colors.white,
+                                  size: 18,
+                                )
+                              : null,
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: '自定义颜色',
+                      icon: Icon(Icons.palette_outlined, color: _siteColor),
+                      onPressed: () async {
+                        final picked = await showDialog<Color>(
+                          context: context,
+                          builder: (_) => _SiteColorPickerDialog(
+                            initialColor:
+                                _siteColor ??
+                                Theme.of(context).colorScheme.primary,
+                          ),
+                        );
+                        if (mounted && picked != null) {
+                          setState(() => _siteColor = picked);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                const Text('Base URL'),
+                const SizedBox(height: 6),
                 if (_isCustomSite) ...[
                   // 自定义站点：显示文本输入框
                   TextFormField(
                     controller: _baseUrlController,
                     decoration: const InputDecoration(
-                      labelText: 'Base URL',
                       hintText: '例如: https://api.m-team.cc/',
-                      border: OutlineInputBorder(),
                     ),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
@@ -3075,17 +2816,8 @@ class _SiteEditPageState extends State<SiteEditPage> {
                         ),
                       );
 
-                      return DropdownButtonFormField<String>(
+                      return PigeonDropdown<String>(
                         initialValue: _selectedTemplateUrl,
-                        decoration: InputDecoration(
-                          labelText: 'Base URL',
-                          border: const OutlineInputBorder(),
-                          filled: true,
-                          fillColor: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest
-                              .withValues(alpha: 0.3),
-                        ),
                         items: template.baseUrls.map((url) {
                           return DropdownMenuItem<String>(
                             value: url,
@@ -3162,513 +2894,475 @@ class _SiteEditPageState extends State<SiteEditPage> {
                   ],
                 ],
                 const SizedBox(height: 16),
-              ],
 
-              // API Key输入或登录按钮（只有在用户做出选择时才显示）
-              if (_hasUserMadeSelection &&
-                  _selectedSiteType?.usesCookieAuthentication != true) ...[
-                TextFormField(
-                  controller: _apiKeyController,
-                  decoration: InputDecoration(
-                    labelText: _selectedSiteType?.apiKeyLabel ?? 'API密钥',
-                    hintText: _selectedSiteType?.apiKeyHint ?? '请输入API密钥',
-                    border: const OutlineInputBorder(),
+                // API Key输入或登录按钮（只有在用户做出选择时才显示）
+                if (_selectedSiteType?.usesCookieAuthentication != true) ...[
+                  Text(_selectedSiteType?.apiKeyLabel ?? 'API密钥'),
+                  const SizedBox(height: 6),
+                  TextFormField(
+                    controller: _apiKeyController,
+                    decoration: InputDecoration(
+                      suffixIcon: IconButton(
+                        tooltip: _showApiKey ? '隐藏密钥' : '显示密钥',
+                        onPressed: () =>
+                            setState(() => _showApiKey = !_showApiKey),
+                        icon: Icon(
+                          _showApiKey ? Icons.visibility_off : Icons.visibility,
+                        ),
+                      ),
+                      hintText: _selectedSiteType?.apiKeyHint ?? '请输入API密钥',
+                    ),
+                    obscureText: !_showApiKey,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return '请输入API密钥';
+                      }
+                      return null;
+                    },
                   ),
-                  obscureText: true,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return '请输入API密钥';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-              ] else if (_hasUserMadeSelection) ...[
-                // Cookie认证站点显示登录认证（只有在用户做出选择时才显示）
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.login),
-                            const SizedBox(width: 6),
+                  const SizedBox(height: 16),
+                ] else ...[
+                  // Cookie认证站点显示登录认证（只有在用户做出选择时才显示）
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.login),
+                              const SizedBox(width: 6),
+                              const Text(
+                                '登录认证',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+
+                          // 根据平台显示不同的认证方式
+                          if (Platform.isAndroid || Platform.isIOS) ...[
                             const Text(
-                              '登录认证',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                              '此类型站点需要通过网页登录获取认证信息',
+                              style: TextStyle(color: Colors.grey),
+                            ),
+                            const SizedBox(height: 16),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton.icon(
+                                onPressed: _openWebLogin,
+                                icon: const Icon(Icons.web),
+                                label: const Text('打开登录页面'),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton.icon(
+                                onPressed: () {
+                                  setState(() {
+                                    _showManualCookieInput =
+                                        !_showManualCookieInput;
+                                  });
+                                },
+                                icon: const Icon(Icons.edit),
+                                label: Text(
+                                  _showManualCookieInput
+                                      ? '收起手动输入'
+                                      : '我要手动输入cookie',
+                                ),
                               ),
                             ),
                           ],
-                        ),
-                        const SizedBox(height: 8),
-
-                        // 根据平台显示不同的认证方式
-                        if (Platform.isAndroid || Platform.isIOS) ...[
-                          const Text(
-                            '此类型站点需要通过网页登录获取认证信息',
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                          const SizedBox(height: 16),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              onPressed: _openWebLogin,
-                              icon: const Icon(Icons.web),
-                              label: const Text('打开登录页面'),
+                          if (!Platform.isAndroid && !Platform.isIOS ||
+                              _showManualCookieInput) ...[
+                            const SizedBox(height: 16),
+                            const Text(
+                              '请手动输入从浏览器获取的Cookie字符串',
+                              style: TextStyle(color: Colors.grey),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              onPressed: () {
-                                setState(() {
-                                  _showManualCookieInput =
-                                      !_showManualCookieInput;
-                                });
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _cookieController,
+                              decoration: const InputDecoration(
+                                labelText: 'Cookie字符串',
+                                hintText: '从浏览器开发者工具中复制完整的Cookie值',
+                              ),
+                              maxLines: 3,
+                              onChanged: (value) {
+                                _savedCookie = value.trim();
+                                if (_savedCookie!.isNotEmpty) {
+                                  setState(() {
+                                    _cookieStatus = '已输入Cookie，请保存配置后测试连接';
+                                  });
+                                } else {
+                                  setState(() {
+                                    _cookieStatus = null;
+                                  });
+                                }
                               },
-                              icon: const Icon(Icons.edit),
-                              label: Text(
-                                _showManualCookieInput
-                                    ? '收起手动输入'
-                                    : '我要手动输入cookie',
-                              ),
                             ),
-                          ),
-                        ],
-                        if (!Platform.isAndroid && !Platform.isIOS ||
-                            _showManualCookieInput) ...[
-                          const SizedBox(height: 16),
-                          const Text(
-                            '请手动输入从浏览器获取的Cookie字符串',
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                          const SizedBox(height: 16),
-                          TextFormField(
-                            controller: _cookieController,
-                            decoration: const InputDecoration(
-                              labelText: 'Cookie字符串',
-                              hintText: '从浏览器开发者工具中复制完整的Cookie值',
-                              border: OutlineInputBorder(),
-                            ),
-                            maxLines: 3,
-                            onChanged: (value) {
-                              _savedCookie = value.trim();
-                              if (_savedCookie!.isNotEmpty) {
-                                setState(() {
-                                  _cookieStatus = '已输入Cookie，请保存配置后测试连接';
-                                });
-                              } else {
-                                setState(() {
-                                  _cookieStatus = null;
-                                });
-                              }
-                            },
-                          ),
-                        ],
+                          ],
 
-                        if (_cookieStatus != null) ...[
-                          const SizedBox(height: 8),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: _cookieStatus!.startsWith('成功')
-                                  ? Colors.green.withValues(alpha: 0.1)
-                                  : Colors.orange.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
+                          if (_cookieStatus != null) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
                                 color: _cookieStatus!.startsWith('成功')
-                                    ? Colors.green
-                                    : Colors.orange,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  _cookieStatus!.startsWith('成功')
-                                      ? Icons.check_circle
-                                      : Icons.info,
+                                    ? Colors.green.withValues(alpha: 0.1)
+                                    : Colors.orange.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
                                   color: _cookieStatus!.startsWith('成功')
                                       ? Colors.green
                                       : Colors.orange,
-                                  size: 20,
                                 ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    _cookieStatus!,
-                                    style: TextStyle(
-                                      color: _cookieStatus!.startsWith('成功')
-                                          ? Colors.green.shade700
-                                          : Colors.orange.shade700,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _cookieStatus!.startsWith('成功')
+                                        ? Icons.check_circle
+                                        : Icons.info,
+                                    color: _cookieStatus!.startsWith('成功')
+                                        ? Colors.green
+                                        : Colors.orange,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      _cookieStatus!,
+                                      style: TextStyle(
+                                        color: _cookieStatus!.startsWith('成功')
+                                            ? Colors.green.shade700
+                                            : Colors.orange.shade700,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-
-              const SizedBox(height: 8),
-
-              // 查询分类配置（只有在用户做出选择时才显示）
-              if (_hasUserMadeSelection && _siteFeatures.supportCategories)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.category),
-                            const SizedBox(width: 6),
-                            const Text(
-                              '查询分类配置',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                                ],
                               ),
                             ),
-                            const Spacer(),
-                            TextButton.icon(
-                              icon: const Icon(Icons.add),
-                              label: const Text('添加'),
-                              onPressed: _addSearchCategory,
-                            ),
-                            TextButton.icon(
-                              icon: const Icon(Icons.download),
-                              label: const Text('获取'),
-                              onPressed: _resetSearchCategories,
-                            ),
                           ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 查询分类配置（只有在用户做出选择时才显示）
+        if (_siteFeatures.supportCategories)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Icon(Icons.category),
+                      const SizedBox(width: 6),
+                      const Text(
+                        '查询分类配置',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
                         ),
-                        const SizedBox(height: 8),
-                        if (_searchCategories.isEmpty)
-                          const Text(
-                            '暂无查询分类配置',
-                            style: TextStyle(color: Colors.grey),
-                          )
-                        else
-                          ListView.separated(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: _searchCategories.length,
-                            separatorBuilder: (context, index) =>
-                                const Divider(),
-                            itemBuilder: (context, index) {
-                              final category = _searchCategories[index];
-                              return ListTile(
-                                title: Text(category.displayName),
-                                subtitle: Text(
-                                  category.parameters.isEmpty
-                                      ? '无参数'
-                                      : category.parameters,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      icon: const Icon(Icons.edit),
-                                      tooltip: '编辑分类',
-                                      onPressed: () =>
-                                          _editSearchCategory(index),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(Icons.delete),
-                                      tooltip: '删除分类',
-                                      onPressed: () =>
-                                          _deleteSearchCategory(index),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
+                      ),
+
+                      TextButton.icon(
+                        icon: const Icon(Icons.add),
+                        label: const Text('添加'),
+                        onPressed: _addSearchCategory,
+                      ),
+                      TextButton.icon(
+                        icon: const Icon(Icons.download),
+                        label: const Text('获取'),
+                        onPressed: _resetSearchCategories,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (_searchCategories.isEmpty)
+                    const Text('暂无查询分类配置', style: TextStyle(color: Colors.grey))
+                  else
+                    ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: _searchCategories.length,
+                      separatorBuilder: (context, index) => const Divider(),
+                      itemBuilder: (context, index) {
+                        final category = _searchCategories[index];
+                        return ListTile(
+                          title: Text(category.displayName),
+                          subtitle: Text(
+                            category.parameters.isEmpty
+                                ? '无参数'
+                                : category.parameters,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                      ],
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.edit),
+                                tooltip: '编辑分类',
+                                onPressed: () => _editSearchCategory(index),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete),
+                                tooltip: '删除分类',
+                                onPressed: () => _deleteSearchCategory(index),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
-                  ),
-                ),
-              const SizedBox(height: 24),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 
-              // 功能配置（只有在用户做出选择时才显示）
-              if (_hasUserMadeSelection)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '功能配置',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '配置此站点支持的功能',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildFeatureSwitch(
-                          '用户资料',
-                          '获取用户个人信息和统计数据',
-                          _siteFeatures.supportMemberProfile,
-                          (value) => setState(() {
-                            _siteFeatures = _siteFeatures.copyWith(
-                              supportMemberProfile: value,
-                            );
-                          }),
-                        ),
-                        _buildFeatureSwitch(
-                          '种子浏览',
-                          _selectedSiteType == SiteType.piggo
-                              ? '猪猪网固定开启，可不输入关键词浏览'
-                              : '是否支持仅浏览功能',
-                          _selectedSiteType == SiteType.piggo ||
-                              _siteFeatures.supportTorrentBrowse,
-                          _selectedSiteType == SiteType.piggo
-                              ? null
-                              : (value) => setState(() {
-                                  _siteFeatures = _siteFeatures.copyWith(
-                                    supportTorrentBrowse: value,
-                                  );
-                                }),
-                        ),
-                        _buildFeatureSwitch(
-                          '种子搜索',
-                          '搜索种子资源',
-                          _siteFeatures.supportTorrentSearch,
-                          (value) => setState(() {
-                            _siteFeatures = _siteFeatures.copyWith(
-                              supportTorrentSearch: value,
-                            );
-                          }),
-                        ),
-                        _buildFeatureSwitch(
-                          '种子详情',
-                          '查看种子的详细信息',
-                          _siteFeatures.supportTorrentDetail,
-                          (value) => setState(() {
-                            _siteFeatures = _siteFeatures.copyWith(
-                              supportTorrentDetail: value,
-                            );
-                          }),
-                        ),
-                        _buildFeatureSwitch(
-                          '下载功能',
-                          '生成下载链接和下载种子',
-                          _siteFeatures.supportDownload,
-                          (value) => setState(() {
-                            _siteFeatures = _siteFeatures.copyWith(
-                              supportDownload: value,
-                            );
-                          }),
-                        ),
-                        _buildFeatureSwitch(
-                          '收藏功能',
-                          '收藏和取消收藏种子',
-                          _siteFeatures.supportCollection,
-                          (value) => setState(() {
-                            _siteFeatures = _siteFeatures.copyWith(
-                              supportCollection: value,
-                            );
-                          }),
-                        ),
-                        _buildFeatureSwitch(
-                          '下载历史',
-                          '查看种子下载历史记录',
-                          _siteFeatures.supportHistory,
-                          (value) => setState(() {
-                            _siteFeatures = _siteFeatures.copyWith(
-                              supportHistory: value,
-                            );
-                          }),
-                        ),
-                        _buildFeatureSwitch(
-                          '分类搜索',
-                          '按分类筛选搜索结果',
-                          _siteFeatures.supportCategories,
-                          (value) => setState(() {
-                            _siteFeatures = _siteFeatures.copyWith(
-                              supportCategories: value,
-                            );
-                          }),
-                        ),
-                        _buildFeatureSwitch(
-                          '高级搜索',
-                          '使用高级搜索参数和过滤器',
-                          _siteFeatures.supportAdvancedSearch,
-                          (value) => setState(() {
-                            _siteFeatures = _siteFeatures.copyWith(
-                              supportAdvancedSearch: value,
-                            );
-                          }),
-                        ),
-                        _buildFeatureSwitch(
-                          '显示封面',
-                          '在列表左侧显示封面和评分',
-                          _siteFeatures.showCover,
-                          (value) => setState(() {
-                            _siteFeatures = _siteFeatures.copyWith(
-                              showCover: value,
-                            );
-                          }),
-                        ),
-                        _buildFeatureSwitch(
-                          '评论详情',
-                          '在详情页加载和显示用户评论',
-                          _siteFeatures.supportCommentDetail,
-                          (value) => setState(() {
-                            _siteFeatures = _siteFeatures.copyWith(
-                              supportCommentDetail: value,
-                            );
-                          }),
-                        ),
-                        _buildFeatureSwitch(
-                          '原生详情',
-                          '提取页面内容原生渲染（而非WebView）',
-                          _siteFeatures.nativeDetail,
-                          (value) => setState(() {
-                            _siteFeatures = _siteFeatures.copyWith(
-                              nativeDetail: value,
-                            );
-                          }),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 24),
+  Widget _buildFeatures() {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('功能配置', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
 
-              // 操作按钮（只有在用户做出选择时才显示）
-              const SizedBox(height: 16),
+            _buildFeatureSwitch(
+              '用户资料',
+              '获取用户个人信息和统计数据',
+              _siteFeatures.supportMemberProfile,
+              (value) => setState(() {
+                _siteFeatures = _siteFeatures.copyWith(
+                  supportMemberProfile: value,
+                );
+              }),
+            ),
+            _buildFeatureSwitch(
+              '种子浏览',
+              _selectedSiteType == SiteType.piggo
+                  ? '猪猪网固定开启，可不输入关键词浏览'
+                  : '是否支持仅浏览功能',
+              _selectedSiteType == SiteType.piggo ||
+                  _siteFeatures.supportTorrentBrowse,
+              _selectedSiteType == SiteType.piggo
+                  ? null
+                  : (value) => setState(() {
+                      _siteFeatures = _siteFeatures.copyWith(
+                        supportTorrentBrowse: value,
+                      );
+                    }),
+            ),
+            _buildFeatureSwitch(
+              '种子搜索',
+              '搜索种子资源',
+              _siteFeatures.supportTorrentSearch,
+              (value) => setState(() {
+                _siteFeatures = _siteFeatures.copyWith(
+                  supportTorrentSearch: value,
+                );
+              }),
+            ),
+            _buildFeatureSwitch(
+              '种子详情',
+              '查看种子的详细信息',
+              _siteFeatures.supportTorrentDetail,
+              (value) => setState(() {
+                _siteFeatures = _siteFeatures.copyWith(
+                  supportTorrentDetail: value,
+                );
+              }),
+            ),
+            _buildFeatureSwitch(
+              '下载功能',
+              '生成下载链接和下载种子',
+              _siteFeatures.supportDownload,
+              (value) => setState(() {
+                _siteFeatures = _siteFeatures.copyWith(supportDownload: value);
+              }),
+            ),
+            _buildFeatureSwitch(
+              '收藏功能',
+              '收藏和取消收藏种子',
+              _siteFeatures.supportCollection,
+              (value) => setState(() {
+                _siteFeatures = _siteFeatures.copyWith(
+                  supportCollection: value,
+                );
+              }),
+            ),
+            _buildFeatureSwitch(
+              '下载历史',
+              '查看种子下载历史记录',
+              _siteFeatures.supportHistory,
+              (value) => setState(() {
+                _siteFeatures = _siteFeatures.copyWith(supportHistory: value);
+              }),
+            ),
+            _buildFeatureSwitch(
+              '分类搜索',
+              '按分类筛选搜索结果',
+              _siteFeatures.supportCategories,
+              (value) => setState(() {
+                _siteFeatures = _siteFeatures.copyWith(
+                  supportCategories: value,
+                );
+              }),
+            ),
+            _buildFeatureSwitch(
+              '高级搜索',
+              '使用高级搜索参数和过滤器',
+              _siteFeatures.supportAdvancedSearch,
+              (value) => setState(() {
+                _siteFeatures = _siteFeatures.copyWith(
+                  supportAdvancedSearch: value,
+                );
+              }),
+            ),
+            _buildFeatureSwitch(
+              '显示封面',
+              '在列表左侧显示封面和评分',
+              _siteFeatures.showCover,
+              (value) => setState(() {
+                _siteFeatures = _siteFeatures.copyWith(showCover: value);
+              }),
+            ),
+            _buildFeatureSwitch(
+              '评论详情',
+              '在详情页加载和显示用户评论',
+              _siteFeatures.supportCommentDetail,
+              (value) => setState(() {
+                _siteFeatures = _siteFeatures.copyWith(
+                  supportCommentDetail: value,
+                );
+              }),
+            ),
+            _buildFeatureSwitch(
+              '原生详情',
+              '提取页面内容原生渲染（而非WebView）',
+              _siteFeatures.nativeDetail,
+              (value) => setState(() {
+                _siteFeatures = _siteFeatures.copyWith(nativeDetail: value);
+              }),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
+  Widget _buildForm(bool desktop, String title) {
+    final basic = _buildBasicInfo();
+    final features = _buildFeatures();
+    return ResponsiveLayout(
+      subpage: true,
+      currentRoute: '/server_settings',
+      appBar: PigeonHeader(title: title),
+      body: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(desktop ? 24 : 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (desktop)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: basic),
+                    const SizedBox(width: 16),
+                    Expanded(child: features),
+                  ],
+                )
+              else ...[
+                basic,
+                features,
+              ],
               // 错误信息
               if (_error != null) ...[
                 const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.errorContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+                PigeonNotice(
+                  kind: NoticeKind.error,
+                  message: _error!,
+                  onDismiss: () => setState(() => _error = null),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: desktop ? 24 : 12,
+            vertical: 8,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              IconButton(
+                tooltip: '测试连接',
+                onPressed: _loading ? null : _testConnection,
+                icon: _loading
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.play_arrow),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360),
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.error_outline,
-                        color: Theme.of(context).colorScheme.onErrorContainer,
-                      ),
-                      const SizedBox(width: 6),
                       Expanded(
-                        child: Text(
-                          _error!,
-                          style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onErrorContainer,
-                          ),
+                        child: OutlinedButton(
+                          onPressed: _loading
+                              ? null
+                              : () => Navigator.of(context).maybePop(),
+                          child: const Text('取消'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: _loading ? null : _save,
+                          child: Text(widget.site == null ? '添加站点' : '保存'),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
-
-              // 用户信息显示
+              ),
             ],
           ),
         ),
       ),
-
-      floatingActionButton: _hasUserMadeSelection
-          ? Builder(
-              builder: (context) {
-                final isDesktop = ScreenUtils.isLargeScreen(context);
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    isDesktop
-                        ? FloatingActionButton.extended(
-                            heroTag: 'test_connection',
-                            onPressed: _loading ? null : _testConnection,
-                            backgroundColor: Theme.of(context)
-                                .colorScheme
-                                .tertiaryContainer,
-                            foregroundColor: Theme.of(context)
-                                .colorScheme
-                                .onTertiaryContainer,
-                            tooltip: '测试',
-                            icon: _loading
-                                ? SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onTertiaryContainer,
-                                    ),
-                                  )
-                                : const Icon(Icons.play_arrow),
-                            label: const Text('测试'),
-                          )
-                        : FloatingActionButton(
-                            heroTag: 'test_connection',
-                            onPressed: _loading ? null : _testConnection,
-                            backgroundColor: Theme.of(context)
-                                .colorScheme
-                                .tertiaryContainer,
-                            foregroundColor: Theme.of(context)
-                                .colorScheme
-                                .onTertiaryContainer,
-                            tooltip: '测试连接',
-                            child: _loading
-                                ? SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2.5,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onTertiaryContainer,
-                                    ),
-                                  )
-                                : const Icon(Icons.play_arrow),
-                          ),
-                    const SizedBox(height: 16),
-                    isDesktop
-                        ? FloatingActionButton.extended(
-                            heroTag: 'save_site',
-                            onPressed: _loading ? null : _save,
-                            tooltip: widget.site != null ? '更新' : '保存',
-                            icon: const Icon(Icons.save),
-                            label: Text(widget.site != null ? '更新' : '保存'),
-                          )
-                        : FloatingActionButton(
-                            heroTag: 'save_site',
-                            onPressed: _loading ? null : _save,
-                            tooltip: widget.site != null ? '更新' : '保存',
-                            child: const Icon(Icons.save),
-                          ),
-                  ],
-                );
-              },
-            )
-          : null,
     );
   }
 }
@@ -4040,7 +3734,6 @@ class _SiteColorPickerDialogState extends State<_SiteColorPickerDialog> {
                       decoration: const InputDecoration(
                         labelText: '颜色值',
                         hintText: '#RRGGBB 或 #AARRGGBB',
-                        border: OutlineInputBorder(),
                       ),
                       onChanged: (v) {
                         final val = v.trim();

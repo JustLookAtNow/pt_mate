@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pt_mate/models/app_models.dart';
 import 'package:pt_mate/services/storage/storage_service.dart';
 import 'package:pt_mate/widgets/site_selection_dialog.dart';
+import 'package:pt_mate/widgets/pigeon.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -35,7 +36,7 @@ void main() {
   tearDown(() => StorageService.instance.resetForTest());
 
   for (final size in [const Size(320, 720), const Size(1280, 720)]) {
-    testWidgets('切站网格和列表只在角落显示状态和选中勾 ${size.width}', (tester) async {
+    testWidgets('切站保留搜索和选中状态，列表显示健康状态 ${size.width}', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -47,12 +48,10 @@ void main() {
           home: Builder(
             builder: (context) => TextButton(
               onPressed: () async {
-                returnedSite = await showDialog<String>(
-                  context: context,
-                  builder: (_) => const SiteSelectionDialog(
-                    sites: sites,
-                    activeSiteId: 'current',
-                  ),
+                returnedSite = await SiteSelectionDialog.show(
+                  context,
+                  sites: sites,
+                  activeSiteId: 'current',
                 );
               },
               child: const Text('打开'),
@@ -63,7 +62,7 @@ void main() {
       await tester.tap(find.text('打开'));
       await tester.pumpAndSettle();
 
-      void checkMarks() {
+      void checkMarks({bool grid = true}) {
         final active = find.byWidgetPredicate(
           (widget) =>
               widget is Semantics &&
@@ -78,6 +77,12 @@ void main() {
         );
         expect(active, findsOneWidget);
         expect(inactive, findsOneWidget);
+        if (!grid) {
+          expect(find.text('正常'), findsOneWidget);
+          expect(find.text('离线'), findsOneWidget);
+          expect(find.byType(PigeonCheck), findsOneWidget);
+          return;
+        }
         for (final tile in [active, inactive]) {
           final stateMark = find.descendant(
             of: tile,
@@ -93,7 +98,7 @@ void main() {
           );
         }
 
-        final check = find.byIcon(Icons.check_circle);
+        final check = find.byType(PigeonCheck);
         expect(check, findsOneWidget);
         expect(
           tester.getTopRight(check) - tester.getTopRight(active),
@@ -103,19 +108,26 @@ void main() {
         expect(find.text('离线'), findsNothing);
       }
 
+      expect(
+        find.byType(size.width > 768 ? Dialog : BottomSheet),
+        findsOneWidget,
+      );
       expect(find.byType(GridView), findsOneWidget);
       checkMarks();
 
       await tester.tap(find.byTooltip('列表视图'));
       await tester.pumpAndSettle();
       expect(find.byType(ListView), findsOneWidget);
-      expect(find.text('current.example'), findsOneWidget);
-      checkMarks();
+      expect(
+        find.text('current.example'),
+        size.width > 768 ? findsOneWidget : findsNothing,
+      );
+      checkMarks(grid: false);
 
       await tester.enterText(find.byType(TextField), 'other.example');
       await tester.pumpAndSettle();
       expect(find.text('当前站点'), findsNothing);
-      expect(find.byIcon(Icons.check_circle), findsNothing);
+      expect(find.byType(PigeonCheck), findsNothing);
       await tester.tap(find.text('其他站点'));
       await tester.pumpAndSettle();
       expect(returnedSite, 'other');

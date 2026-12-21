@@ -86,7 +86,7 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
     if (!_formKey.currentState!.validate()) return;
     await _savePersistedConfig(_currentConfig());
     if (!mounted) return;
-    NotificationHelper.showInfo(context, 'Cookie Cloud 配置已保存');
+    NotificationHelper.showSuccess(context, 'Cookie Cloud 配置已保存');
   }
 
   Future<void> _clearConfig() async {
@@ -137,7 +137,7 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
       _selectedUpdates.clear();
       _selectedAdditions.clear();
     });
-    NotificationHelper.showInfo(context, 'Cookie Cloud 配置已清空');
+    NotificationHelper.showSuccess(context, 'Cookie Cloud 配置已清空');
   }
 
   Future<void> _fetchPlan() async {
@@ -177,7 +177,7 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
     final plan = _plan;
     if (plan == null) return;
     if (_selectedUpdates.isEmpty && _selectedAdditions.isEmpty) {
-      NotificationHelper.showInfo(context, '请选择要同步的站点');
+      NotificationHelper.showWarning(context, '请选择要同步的站点');
       return;
     }
     setState(() => _busy = true);
@@ -205,7 +205,7 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
         _lastSyncAt = latest.lastSyncAt;
         _lastSyncSummary = latest.lastSyncSummary;
       });
-      NotificationHelper.showInfo(
+      NotificationHelper.showSuccess(
         context,
         '同步完成：更新 ${result.updatedCount} 个，新增 ${result.addedCount} 个',
       );
@@ -306,7 +306,6 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
               decoration: const InputDecoration(
                 labelText: '服务器地址',
                 hintText: 'https://cookiecloud.example.com',
-                border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.dns_outlined),
               ),
               validator: (value) =>
@@ -317,7 +316,6 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
               controller: _uuidController,
               decoration: const InputDecoration(
                 labelText: 'UUID',
-                border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.badge_outlined),
               ),
               validator: (value) =>
@@ -329,7 +327,6 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
               obscureText: !_showPassword,
               decoration: InputDecoration(
                 labelText: '密码',
-                border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
                   tooltip: _showPassword ? '隐藏密码' : '显示密码',

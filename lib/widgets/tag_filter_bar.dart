@@ -83,6 +83,24 @@ class TagFilterBar extends StatelessWidget {
             borderColor = tag.color.withValues(alpha: 0.3);
           }
 
+          if (!isExcluded) {
+            final dark = Theme.of(context).brightness == Brightness.dark;
+            backgroundColor = Color.lerp(
+              Colors.white,
+              tag.color,
+              isIncluded ? .56 : .32,
+            )!;
+            foregroundColor = Color.lerp(
+              const Color(0xff071128),
+              tag.color,
+              .26,
+            )!;
+            borderColor = isIncluded
+                ? foregroundColor
+                : dark
+                ? Colors.transparent
+                : Colors.white60;
+          }
           final chip = AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             padding: EdgeInsets.symmetric(
@@ -90,7 +108,25 @@ class TagFilterBar extends StatelessWidget {
               vertical: compact ? 4 : 6,
             ),
             decoration: BoxDecoration(
-              color: backgroundColor,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color.lerp(
+                    backgroundColor,
+                    Colors.white,
+                    isExcluded ? 0 : .22,
+                  )!,
+                  backgroundColor,
+                ],
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x22101e46),
+                  blurRadius: 3,
+                  offset: Offset(0, 2),
+                ),
+              ],
               borderRadius: BorderRadius.circular(compact ? 7 : 8),
               border: Border.all(color: borderColor, width: compact ? 1 : 1.5),
             ),

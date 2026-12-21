@@ -5,7 +5,9 @@ import '../models/app_models.dart';
 import '../services/site_config_service.dart';
 import '../services/storage/storage_service.dart';
 import '../utils/screen_utils.dart';
-import 'app_accent.dart';
+import '../services/theme/app_tokens.dart';
+import 'pigeon.dart';
+import 'pigeon_search_field.dart';
 import 'site_appearance.dart';
 
 class SiteSelectionDialog extends StatefulWidget {
@@ -18,6 +20,32 @@ class SiteSelectionDialog extends StatefulWidget {
     required this.activeSiteId,
   });
 
+  static Future<String?> show(
+    BuildContext context, {
+    required List<SiteConfig> sites,
+    required String activeSiteId,
+  }) {
+    final picker = SiteSelectionDialog(
+      sites: sites,
+      activeSiteId: activeSiteId,
+    );
+    if (ScreenUtils.isLargeScreen(context)) {
+      return showDialog<String>(context: context, builder: (_) => picker);
+    }
+    return showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: picker,
+      ),
+    );
+  }
+
   @override
   State<SiteSelectionDialog> createState() => _SiteSelectionDialogState();
 }
@@ -29,10 +57,15 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
   bool _isGridView = true;
 
   static const _gridSpacing = 10.0;
-  static const _listSpacing = 7.0;
+  static const _listSpacing = 1.0;
 
   int _gridColumns(bool desktop) => desktop ? 5 : 3;
-  double _gridHeight(bool desktop) => desktop ? 103 : 87;
+  double _gridHeight(bool desktop, double viewport) {
+    final rows = desktop ? 3 : 4;
+    final available = viewport - 18 - (rows - 1) * _gridSpacing;
+    return (available / rows).clamp(95.0, 124.0);
+  }
+
   double _listHeight(bool desktop) => desktop ? 52 : 48;
   Map<String, HealthStatus> _healthStatuses = {};
   late ScrollController _scrollController;
@@ -143,7 +176,11 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
     // Jump near a lazily built item before aligning it in the viewport.
     final roughOffset = _isGridView
         ? (index ~/ _gridColumns(isLargeScreen)) *
-              (_gridHeight(isLargeScreen) + _gridSpacing)
+              (_gridHeight(
+                    isLargeScreen,
+                    _scrollController.position.viewportDimension,
+                  ) +
+                  _gridSpacing)
         : index * (_listHeight(isLargeScreen) + _listSpacing);
 
     final directContext = _siteItemKeys[_selectedSiteId]?.currentContext;
@@ -223,133 +260,120 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     final desktop = ScreenUtils.isLargeScreen(context);
     final padding = desktop ? 24.0 : 16.0;
-    final size = MediaQuery.sizeOf(context);
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      clipBehavior: Clip.antiAlias,
-      backgroundColor: colors.surfaceContainerLowest,
-      surfaceTintColor: Colors.transparent,
-      child: SizedBox(
-        width: desktop ? 766 : size.width,
-        height: desktop ? 526 : 548,
-        child: Column(
-          children: [
-            _buildHeader(padding, desktop),
-            Padding(
-              padding: EdgeInsets.fromLTRB(padding, 15, padding, 14),
-              child: _buildToolbar(),
-            ),
-            Expanded(
-              child: _filteredSites.isEmpty
-                  ? Center(child: Text('未找到匹配的站点'))
-                  : Padding(
-                      padding: EdgeInsets.fromLTRB(padding, 0, padding, 22),
-                      child: _buildSites(desktop),
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(double padding, bool desktop) {
-    final theme = Theme.of(context);
-    const foreground = AppAccentBanner.foreground;
-    return AppAccentBanner(
-      child: SizedBox(
-        height: desktop ? 82 : 69,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: padding),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(11),
-                  color: foreground.withValues(alpha: 0.13),
-                  border: Border.all(color: foreground.withValues(alpha: 0.23)),
-                ),
-                child: const Icon(Icons.swap_horiz, color: foreground),
+    final content = SafeArea(
+      top: false,
+      child: Column(
+        children: [
+          if (!desktop)
+            Container(
+              width: 44,
+              height: 5,
+              margin: const EdgeInsets.only(top: 10),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.outlineVariant,
+                borderRadius: BorderRadius.circular(6),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
+            ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(padding, desktop ? 16 : 6, padding, 8),
+            child: Row(
+              children: [
+                Text(
                   '切换站点',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    color: foreground,
-                    fontWeight: FontWeight.bold,
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurface,
                     fontSize: desktop ? 25 : 22,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-              ),
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                tooltip: '关闭',
-                icon: const Icon(Icons.close, size: 20),
-                style: IconButton.styleFrom(
-                  foregroundColor: foreground,
-                  backgroundColor: foreground.withValues(alpha: 0.13),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Image.asset(
+                      'assets/pigeon/trail.webp',
+                      color: theme.brightness == Brightness.light
+                          ? const Color(0xffffa414)
+                          : null,
+                      colorBlendMode: BlendMode.modulate,
+                      width: desktop ? 165 : 119,
+                      height: 44,
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+                IconButton.filledTonal(
+                  tooltip: '关闭',
+                  style: IconButton.styleFrom(
+                    foregroundColor: theme.colorScheme.onSurface,
+                    backgroundColor: theme.colorScheme.surfaceContainerHigh,
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded, size: 21),
+                ),
+              ],
+            ),
           ),
-        ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(padding, 0, padding, 16),
+            child: _buildToolbar(),
+          ),
+          Expanded(
+            child: _filteredSites.isEmpty
+                ? const Center(child: Text('未找到匹配的站点'))
+                : Padding(
+                    padding: EdgeInsets.symmetric(horizontal: padding),
+                    child: _buildSites(desktop),
+                  ),
+          ),
+        ],
+      ),
+    );
+    if (desktop) {
+      return Dialog(
+        constraints: const BoxConstraints(maxWidth: 766),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+        backgroundColor: theme.scaffoldBackgroundColor,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: SizedBox(width: 766, height: 526, child: content),
+      );
+    }
+    return Material(
+      color: theme.scaffoldBackgroundColor,
+      clipBehavior: Clip.antiAlias,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .79,
+        child: content,
       ),
     );
   }
 
   Widget _buildToolbar() {
     final colors = Theme.of(context).colorScheme;
-    final surface = colors.surfaceContainerLowest;
-    final fill = siteTint(surface, colors.primary, 0.06);
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(11),
-      borderSide: BorderSide(color: colors.outlineVariant),
-    );
+
     return Row(
       children: [
         Expanded(
-          child: TextField(
+          child: PigeonSearchField(
             controller: _searchController,
-            onTapOutside: (_) => FocusScope.of(context).unfocus(),
+            hint: '搜索站点名称或网址',
             onChanged: _filterSites,
-            style: Theme.of(context).textTheme.bodyMedium,
-            decoration: InputDecoration(
-              hintText: '搜索站点名称或网址',
-              prefixIcon: Icon(Icons.search, size: 19, color: colors.primary),
-              prefixIconConstraints: const BoxConstraints(minWidth: 38),
-              filled: true,
-              fillColor: fill,
-              isDense: true,
-              border: border,
-              enabledBorder: border.copyWith(
-                borderSide: BorderSide(
-                  color: colors.outlineVariant.withValues(alpha: 0.55),
-                ),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 13,
-              ),
-            ),
           ),
         ),
         const SizedBox(width: 9),
         DecoratedBox(
           decoration: BoxDecoration(
-            color: siteTint(surface, colors.primary, 0.10),
-            borderRadius: BorderRadius.circular(11),
+            color: colors.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(3),
+            padding: const EdgeInsets.all(2),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -372,21 +396,21 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
       icon: Icon(icon, size: 19),
       style:
           IconButton.styleFrom(
-            minimumSize: const Size(38, 38),
+            minimumSize: const Size(48, 44),
             padding: EdgeInsets.zero,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(13),
             ),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ).copyWith(
             foregroundColor: WidgetStateProperty.resolveWith(
               (states) => states.contains(WidgetState.selected)
-                  ? colors.onPrimary
-                  : colors.primary,
+                  ? PigeonPalette.ink
+                  : colors.onSurfaceVariant,
             ),
             backgroundColor: WidgetStateProperty.resolveWith(
               (states) => states.contains(WidgetState.selected)
-                  ? colors.primary
+                  ? PigeonPalette.gold
                   : Colors.transparent,
             ),
           ),
@@ -395,83 +419,88 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
 
   Widget _buildSites(bool desktop) {
     if (_isGridView) {
-      return GridView.builder(
-        controller: _scrollController,
-        padding: const EdgeInsets.only(bottom: 18),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: _gridColumns(desktop),
-          mainAxisSpacing: _gridSpacing,
-          crossAxisSpacing: _gridSpacing,
-          mainAxisExtent: _gridHeight(desktop),
+      return LayoutBuilder(
+        builder: (context, bounds) => GridView.builder(
+          controller: _scrollController,
+          padding: const EdgeInsets.only(bottom: 18),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: _gridColumns(desktop),
+            mainAxisSpacing: _gridSpacing,
+            crossAxisSpacing: _gridSpacing,
+            mainAxisExtent: _gridHeight(desktop, bounds.maxHeight),
+          ),
+          itemCount: _filteredSites.length,
+          itemBuilder: (_, index) => _buildTile(_filteredSites[index], desktop),
         ),
-        itemCount: _filteredSites.length,
-        itemBuilder: (_, index) => _buildTile(_filteredSites[index], desktop),
       );
     }
 
-    return ListView.builder(
-      controller: _scrollController,
-      padding: const EdgeInsets.only(bottom: 12),
-      itemExtent: _listHeight(desktop) + _listSpacing,
-      itemCount: _filteredSites.length,
-      itemBuilder: (_, index) => Padding(
-        padding: const EdgeInsets.only(bottom: _listSpacing),
-        child: _buildTile(_filteredSites[index], desktop),
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainerLowest,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: ListView.separated(
+        controller: _scrollController,
+        padding: EdgeInsets.zero,
+        itemCount: _filteredSites.length,
+        separatorBuilder: (_, _) =>
+            const Divider(height: _listSpacing, indent: 12, endIndent: 12),
+        itemBuilder: (context, index) => SizedBox(
+          height: _listHeight(desktop),
+          child: _buildTile(_filteredSites[index], desktop),
+        ),
       ),
     );
   }
 
   Widget _buildTile(SiteConfig site, bool desktop) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final selected = site.id == _selectedSiteId;
     final health = SiteConnectionState.fromHealth(_healthStatuses[site.id]);
-    final radius = BorderRadius.circular(12);
+    final paper = colors.surfaceContainerLowest;
+    final radius = BorderRadius.circular(_isGridView ? 16 : 12);
     return Semantics(
       key: _itemKeyForSite(site.id),
       button: true,
       selected: selected,
       value: health.label,
       child: Material(
-        color: siteTint(
-          colors.surfaceContainerLowest,
-          colors.primary,
-          selected ? 0.13 : 0.04,
-        ),
         shape: RoundedRectangleBorder(
           borderRadius: radius,
-          side: BorderSide(
-            color: selected
-                ? colors.primary.withValues(alpha: 0.65)
-                : colors.outlineVariant.withValues(alpha: 0.55),
-            width: selected ? 1.5 : 1,
-          ),
+          side: selected && _isGridView
+              ? const BorderSide(color: PigeonPalette.gold, width: 1.6)
+              : _isGridView && theme.brightness == Brightness.dark
+              ? BorderSide(color: colors.outlineVariant)
+              : BorderSide.none,
         ),
+        color: selected ? siteTint(paper, PigeonPalette.gold, .17) : paper,
+        elevation: _isGridView ? 2 : 0,
+        shadowColor: theme.cardTheme.shadowColor,
+        surfaceTintColor: Colors.transparent,
         child: InkWell(
-          onTap: () => Navigator.of(context).pop(site.id),
           borderRadius: radius,
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.25,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (_isGridView)
-                  _buildGridContent(site, selected, desktop)
-                else
-                  _buildListContent(site, selected, desktop),
-                Positioned(top: 6, left: 6, child: _buildHealthMark(health)),
-                if (selected)
-                  Positioned(
-                    top: 5,
-                    right: 5,
-                    child: Icon(
-                      Icons.check_circle,
-                      color: colors.primary,
-                      size: 18,
+          onTap: () => Navigator.of(context).pop(site.id),
+          child: _isGridView
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _buildGridContent(site, selected, desktop),
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: _buildHealthMark(health),
                     ),
-                  ),
-              ],
-            ),
-          ),
+                    if (selected)
+                      const Positioned(
+                        top: 5,
+                        right: 5,
+                        child: PigeonCheck(size: 19),
+                      ),
+                  ],
+                )
+              : _buildListContent(site, selected, desktop, health),
         ),
       ),
     );
@@ -479,51 +508,54 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
 
   Widget _buildGridContent(SiteConfig site, bool selected, bool desktop) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(5, 9, 5, 4),
+      padding: const EdgeInsets.fromLTRB(5, 10, 5, 4),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _buildSiteLogo(site, desktop ? 42 : 34),
+          _buildSiteLogo(site, desktop ? 50 : 43),
           const SizedBox(height: 6),
-          _buildSiteName(site, selected, desktop ? 14 : 12.5),
+          _buildSiteName(site, selected, desktop ? 15 : 14),
         ],
       ),
     );
   }
 
-  Widget _buildListContent(SiteConfig site, bool selected, bool desktop) {
+  Widget _buildListContent(
+    SiteConfig site,
+    bool selected,
+    bool desktop,
+    SiteConnectionState health,
+  ) {
     final colors = Theme.of(context).colorScheme;
-    final name = _buildSiteName(site, selected, desktop ? 14 : 13);
-    final address = Text(
-      site.baseUrl
-          .replaceFirst(RegExp(r'^https?://'), '')
-          .replaceFirst(RegExp(r'/$'), ''),
-      style: TextStyle(
-        color: colors.onSurfaceVariant,
-        fontSize: desktop ? 12 : 11,
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      textAlign: desktop ? TextAlign.right : TextAlign.left,
-    );
     return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 25, end: 38),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [
-          _buildSiteLogo(site, desktop ? 34 : 30, round: false),
-          const SizedBox(width: 9),
-          if (desktop) ...[
-            Expanded(child: name),
-            const SizedBox(width: 12),
-            Expanded(child: address),
-          ] else
+          _buildSiteLogo(site, 34),
+          const SizedBox(width: 10),
+          Expanded(child: _buildSiteName(site, selected, 15)),
+          if (desktop)
             Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [name, address],
+              child: Text(
+                site.baseUrl
+                    .replaceFirst(RegExp(r'^https?://'), '')
+                    .replaceFirst(RegExp(r'/$'), ''),
+                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
+          const SizedBox(width: 8),
+          _buildHealthMark(health),
+          const SizedBox(width: 4),
+          ExcludeSemantics(
+            child: Text(
+              health.label,
+              style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+            ),
+          ),
+          const SizedBox(width: 14),
+          if (selected) const PigeonCheck() else const SizedBox(width: 20),
         ],
       ),
     );
@@ -536,9 +568,9 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
-        color: selected ? colors.primary : colors.onSurface,
+        color: colors.onSurface,
         fontSize: size,
-        fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
       ),
     );
   }
@@ -579,7 +611,7 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
     );
   }
 
-  Widget _buildSiteLogo(SiteConfig site, double size, {bool round = true}) {
+  Widget _buildSiteLogo(SiteConfig site, double size) {
     final colors = Theme.of(context).colorScheme;
     final accent = site.siteColor == null
         ? colors.primary
@@ -604,7 +636,7 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
       padding: EdgeInsets.all(size * 0.15),
       decoration: BoxDecoration(
         color: siteTint(colors.surface, accent, 0.13),
-        borderRadius: BorderRadius.circular(round ? size / 2 : 9),
+        borderRadius: BorderRadius.circular(size / 2),
       ),
       child: cached != null
           ? image(cached)

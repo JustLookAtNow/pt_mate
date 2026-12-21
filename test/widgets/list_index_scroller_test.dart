@@ -46,6 +46,42 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('双列滚动根据行定位未构建的右侧资源', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final key = GlobalKey();
+    final scroller = ListIndexScroller(
+      controller: controller,
+      listViewKey: key,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView.builder(
+            key: key,
+            controller: controller,
+            itemCount: 150,
+            itemBuilder: (_, row) => Row(
+              children: [
+                for (final index in [row * 2, row * 2 + 1])
+                  Expanded(
+                    child: MetaData(
+                      metaData: index,
+                      child: SizedBox(height: 80, child: Text('item $index')),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final future = scroller.scrollToIndex(151, columns: 2);
+    await tester.pumpAndSettle(const Duration(milliseconds: 16));
+    await future;
+    expect(tester.getTopLeft(find.text('item 151')).dy, closeTo(60, 1));
+  });
+
   testWidgets('目标已在视口内时平滑滚动对齐顶部', (tester) async {
     final controller = ScrollController();
     final listKey = GlobalKey();
