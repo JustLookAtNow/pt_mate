@@ -1318,6 +1318,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildHomeToolbar(BuildContext context) {
+    final keyword = _keywordCtrl.text.trim();
     return Row(
       key: const ValueKey('home-feed-toolbar'),
       children: [
@@ -1326,7 +1327,12 @@ class _HomePageState extends State<HomePage> {
             key: const ValueKey('home-feed-search'),
             onPressed: _isSelectionMode ? null : _showSearchDialog,
             icon: const Icon(Icons.search, size: 19),
-            label: const Text('搜索资源'),
+            label: Text(
+              keyword.isEmpty ? '搜索资源' : keyword,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              semanticsLabel: keyword.isEmpty ? null : '搜索资源，当前关键词：$keyword',
+            ),
             style: OutlinedButton.styleFrom(
               alignment: Alignment.centerLeft,
               minimumSize: const Size(0, 44),
