@@ -51,6 +51,19 @@ class CachedNetworkImage extends StatefulWidget {
     this.errorBuilder,
   });
 
+  @visibleForTesting
+  Image buildMemoryImage(Uint8List data) {
+    return Image.memory(
+      data,
+      key: ObjectKey(data),
+      // 路由恢复时可能需要重新解码。只在字节对象相同时保留上一帧。
+      gaplessPlayback: true,
+      width: width,
+      height: height,
+      fit: fit,
+    );
+  }
+
   @override
   State<CachedNetworkImage> createState() => _CachedNetworkImageState();
 }
@@ -130,12 +143,7 @@ class _CachedNetworkImageState extends State<CachedNetworkImage> {
     }
 
     if (_imageData != null) {
-      final image = Image.memory(
-        _imageData!,
-        width: widget.width,
-        height: widget.height,
-        fit: widget.fit,
-      );
+      final image = widget.buildMemoryImage(_imageData!);
       final built =
           widget.imageBuilder?.call(context, _imageData!, image) ?? image;
 
