@@ -2,6 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'torrent_cover_caption.dart';
+
 class TorrentCoverActions {
   final bool supportsCollection;
   final bool collected;
@@ -34,6 +36,7 @@ class TorrentCoverGalleryViewer extends StatefulWidget {
 
   /// 获取指定位置的种子标题（用于底部信息展示）。
   final String Function(int position) titleFor;
+  final String Function(int position)? subtitleFor;
 
   /// 获取当前条目的操作和收藏状态。
   final TorrentCoverActions? Function(int position)? actionsFor;
@@ -53,6 +56,7 @@ class TorrentCoverGalleryViewer extends StatefulWidget {
     required this.initialIndex,
     required this.loadCover,
     required this.titleFor,
+    this.subtitleFor,
     this.actionsFor,
     this.onPageChanged,
     this.hasMore,
@@ -327,138 +331,129 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
     return KeyboardListener(
       focusNode: _focusNode,
       onKeyEvent: _handleKey,
-      // 只观察指针，不参与手势竞争，确保原尺寸下也能直接双指缩放。
-      child: Listener(
-        onPointerDown: _handlePointerDown,
-        onPointerMove: _handlePointerMove,
-        onPointerUp: _handlePointerUp,
-        onPointerCancel: _handlePointerCancel,
-        child: GestureDetector(
-          onTap: () => Navigator.of(context).pop(),
-          child: Scaffold(
-            backgroundColor: Colors.transparent,
-            body: Stack(
-              children: [
-                // 半透明遮罩，点击任意空白处关闭
-                const ColoredBox(color: Colors.black54),
-                Center(
-                  child: GestureDetector(
-                    onDoubleTapDown: (details) =>
-                        _onDoubleTapAt(details.localPosition),
-                    child: InteractiveViewer(
-                      transformationController: _transformationController,
-                      panEnabled: _isTransformed,
-                      minScale: 0.5,
-                      maxScale: 5.0,
-                      boundaryMargin: const EdgeInsets.all(double.infinity),
-                      constrained: true,
-                      clipBehavior: Clip.none,
-                      child: _buildImage(),
+      child: GestureDetector(
+        onTap: () => Navigator.of(context).pop(),
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Column(
+            children: [
+              Expanded(
+                child: ClipRect(
+                  // 只观察指针，不参与手势竞争，确保原尺寸下也能直接双指缩放。
+                  child: Listener(
+                    onPointerDown: _handlePointerDown,
+                    onPointerMove: _handlePointerMove,
+                    onPointerUp: _handlePointerUp,
+                    onPointerCancel: _handlePointerCancel,
+                    child: Stack(
+                      children: [
+                        // 半透明遮罩，点击任意空白处关闭
+                        const ColoredBox(color: Colors.black54),
+                        Center(
+                          child: GestureDetector(
+                            onDoubleTapDown: (details) =>
+                                _onDoubleTapAt(details.localPosition),
+                            child: InteractiveViewer(
+                              transformationController:
+                                  _transformationController,
+                              panEnabled: _isTransformed,
+                              minScale: 0.5,
+                              maxScale: 5.0,
+                              boundaryMargin: const EdgeInsets.all(
+                                double.infinity,
+                              ),
+                              constrained: true,
+                              clipBehavior: Clip.none,
+                              child: _buildImage(),
+                            ),
+                          ),
+                        ),
+                        if (canPrev)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: _NavButton(
+                              icon: Icons.chevron_left,
+                              tooltip: '上一个',
+                              onPressed: _goPrev,
+                            ),
+                          ),
+                        if (canNext)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: _isLoadingMore
+                                ? const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 28,
+                                    ),
+                                    child: SizedBox(
+                                      width: 28,
+                                      height: 28,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  )
+                                : _NavButton(
+                                    icon: Icons.chevron_right,
+                                    tooltip: '下一个',
+                                    onPressed: _goNext,
+                                  ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-                if (canPrev)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: _NavButton(
-                      icon: Icons.chevron_left,
-                      tooltip: '上一个',
-                      onPressed: _goPrev,
-                    ),
-                  ),
-                if (canNext)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: _isLoadingMore
-                        ? const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 28),
-                            child: SizedBox(
-                              width: 28,
-                              height: 28,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            ),
-                          )
-                        : _NavButton(
-                            icon: Icons.chevron_right,
-                            tooltip: '下一个',
-                            onPressed: _goNext,
-                          ),
-                  ),
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Container(
-                              color: Colors.black.withValues(alpha: 0.5),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth:
-                                      MediaQuery.of(context).size.width * 0.7,
-                                ),
-                                child: Text(
-                                  '${widget.titleFor(_position)}  (${_position + 1} / ${widget.itemCount()})',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (actions != null &&
-                              (actions.supportsCollection ||
-                                  actions.supportsDownload)) ...[
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (actions.supportsCollection)
-                                  _ActionButton(
-                                    icon: actions.collected
-                                        ? Icons.favorite
-                                        : Icons.favorite_border,
-                                    label: actions.collected ? '取消收藏' : '收藏',
-                                    onPressed: actions.onCollection == null
-                                        ? null
-                                        : () =>
-                                              _runAction(actions.onCollection!),
-                                  ),
-                                if (actions.supportsCollection &&
-                                    actions.supportsDownload)
-                                  const SizedBox(width: 16),
-                                if (actions.supportsDownload)
-                                  _ActionButton(
-                                    icon: Icons.download_outlined,
-                                    label: '下载',
-                                    onPressed: actions.onDownload == null
-                                        ? null
-                                        : () => _runAction(actions.onDownload!),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ],
+              ),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TorrentCoverCaption(
+                        key: ValueKey(_position),
+                        title: widget.titleFor(_position),
+                        subtitle: widget.subtitleFor?.call(_position) ?? '',
+                        page: '  (${_position + 1} / ${widget.itemCount()})',
                       ),
-                    ),
+                      if (actions != null &&
+                          (actions.supportsCollection ||
+                              actions.supportsDownload)) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (actions.supportsCollection)
+                              _ActionButton(
+                                icon: actions.collected
+                                    ? Icons.favorite
+                                    : Icons.favorite_border,
+                                label: actions.collected ? '取消收藏' : '收藏',
+                                onPressed: actions.onCollection == null
+                                    ? null
+                                    : () => _runAction(actions.onCollection!),
+                              ),
+                            if (actions.supportsCollection &&
+                                actions.supportsDownload)
+                              const SizedBox(width: 16),
+                            if (actions.supportsDownload)
+                              _ActionButton(
+                                icon: Icons.download_outlined,
+                                label: '下载',
+                                onPressed: actions.onDownload == null
+                                    ? null
+                                    : () => _runAction(actions.onDownload!),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
