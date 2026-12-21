@@ -707,7 +707,7 @@ jobs:
           exit 0
         fi
 
-        npm install telegramify-markdown
+        npm install telegramify-markdown || echo "::warning::Markdown formatter unavailable, using plain text"
 
         ATTACHMENT_MANIFEST=/tmp/tg_attachments.tsv
         : > "$ATTACHMENT_MANIFEST"
@@ -732,124 +732,7 @@ jobs:
         export TG_RELEASE_ASSET_LINES
         TG_RELEASE_ASSET_LINES=$(awk '{print "- " $0}' "$ATTACHMENT_MANIFEST" || true)
 
-        node <<'EOF'
-        const https = require('https');
-
-        (async () => {
-          const module = await import('telegramify-markdown');
-          const telegramify = module.default || module;
-
-          const commitMsg = process.env.COMMIT_MSG;
-          const version = process.env.VERSION;
-          const repo = process.env.REPO;
-          const releaseUrl = `https://github.com/${repo}/releases/tag/${version}`;
-          const releaseAssetLines = process.env.TG_RELEASE_ASSET_LINES || '';
-
-          const sections = [
-            `# 🎉 PT Mate ${version} 发布了！`,
-            commitMsg,
-          ];
-
-          if (releaseAssetLines) {
-            sections.push(`📦 可下载安装包\n${releaseAssetLines}\n请前往 GitHub Release 下载`);
-          }
-
-          sections.push(`📱 [GitHub Release](${releaseUrl})`);
-
-          const fullMarkdown = sections.filter(Boolean).join('\n\n');
-          const escapedMessage = telegramify(fullMarkdown);
-
-          console.log('Processed Message:', escapedMessage);
-
-          const payload = {
-            chat_id: process.env.TG_CHAT_ID,
-            text: escapedMessage,
-            parse_mode: 'MarkdownV2',
-            disable_web_page_preview: false,
-          };
-
-          const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-          function sendRequest(method, endpoint, data) {
-            return new Promise((resolve, reject) => {
-              const url = `https://api.telegram.org/bot${process.env.TG_BOT_TOKEN}/${endpoint}`;
-              const req = https.request(
-                url,
-                {
-                  method,
-                  headers: { 'Content-Type': 'application/json' },
-                  timeout: 15000,
-                },
-                (res) => {
-                  let body = '';
-                  res.on('data', (chunk) => (body += chunk));
-                  res.on('end', () => {
-                    try {
-                      resolve(JSON.parse(body));
-                    } catch (error) {
-                      reject(error);
-                    }
-                  });
-                },
-              );
-
-              req.on('timeout', () => {
-                req.destroy();
-                reject(new Error('Request timed out after 15 seconds'));
-              });
-              req.on('error', reject);
-
-              if (data) {
-                req.write(JSON.stringify(data));
-              }
-
-              req.end();
-            });
-          }
-
-          async function sendWithRetry(method, endpoint, data, maxRetries = 3) {
-            for (let index = 0; index < maxRetries; index += 1) {
-              try {
-                const response = await sendRequest(method, endpoint, data);
-                if (response.ok) {
-                  return response;
-                }
-                console.error(`Telegram API error (Attempt ${index + 1}):`, JSON.stringify(response));
-              } catch (error) {
-                console.error(`Network error (Attempt ${index + 1}):`, error.message);
-              }
-
-              if (index < maxRetries - 1) {
-                const waitTime = 2000 * (index + 1);
-                console.log(`Retrying in ${waitTime}ms...`);
-                await delay(waitTime);
-              }
-            }
-
-            throw new Error(`Failed after ${maxRetries} attempts`);
-          }
-
-          try {
-            console.log('Sending message...');
-            const sendRes = await sendWithRetry('POST', 'sendMessage', payload);
-            const messageId = sendRes.result.message_id;
-
-            console.log('Message sent successfully with ID:', messageId);
-
-            await sendWithRetry('POST', 'unpinAllChatMessages', { chat_id: process.env.TG_CHAT_ID });
-            await sendWithRetry('POST', 'pinChatMessage', {
-              chat_id: process.env.TG_CHAT_ID,
-              message_id: messageId,
-              disable_notification: false,
-            });
-
-            console.log('Message pinned successfully');
-          } catch (error) {
-            console.error('Final Error:', error.message);
-            process.exit(1);
-          }
-        })();
-        EOF
+        node .github/scripts/telegram-release.cjs
 
     - name: Notify Update Server (POST /api/v1/github/version-update)
       env:
