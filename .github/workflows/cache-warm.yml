@@ -4,7 +4,22 @@ on:
   push:
     branches:
       - master
+    paths:
+      - '.flutter-version'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'android/**'
+      - 'linux/**'
+      - 'windows/**'
+      - 'macos/**'
+      - 'ios/**'
+      - '.github/workflows/**'
+      - '.github/actions/**'
   workflow_dispatch:
+
+concurrency:
+  group: cache-warm-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -199,6 +214,7 @@ jobs:
   warm-caches-macos:
     name: Warm caches (macOS)
     runs-on: macos-26
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
