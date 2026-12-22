@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:pt_mate/widgets/full_screen_image_viewer.dart';
+import 'package:pt_mate/widgets/torrent_cover_caption.dart';
 import 'package:pt_mate/widgets/torrent_cover_gallery_viewer.dart';
 
 Uint8List _png(Color color) {
@@ -35,6 +37,7 @@ void main() {
 
   Widget buildViewer({
     int initialIndex = 0,
+    String Function(int)? titleFor,
     String Function(int)? subtitleFor,
     ValueChanged<int>? onPageChanged,
     int Function()? itemCount,
@@ -48,7 +51,7 @@ void main() {
           itemCount: itemCount ?? () => images.length,
           initialIndex: initialIndex,
           loadCover: loadCover,
-          titleFor: (p) => 'Title $p',
+          titleFor: titleFor ?? (p) => 'Title $p',
           subtitleFor: subtitleFor,
           actionsFor: actionsFor,
           onPageChanged: onPageChanged,
@@ -129,6 +132,56 @@ void main() {
     await second.up();
     await tester.pumpAndSettle();
   }
+
+  testWidgets('预览主副标题同时过长时浮在封面上，切换短标题不移动封面', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 480);
+    addTearDown(tester.view.reset);
+    for (final bytes in images.take(2)) {
+      final frame = (await tester.runAsync(
+        () => createTestImage(width: 240, height: 320),
+      ))!;
+      imageCache.putIfAbsent(
+        MemoryImage(bytes),
+        () =>
+            OneFrameImageStreamCompleter(Future.value(ImageInfo(image: frame))),
+      );
+    }
+    final title = '超长主标题' * 40;
+    final subtitle = '超长副标题' * 40;
+    await tester.pumpWidget(
+      buildViewer(
+        titleFor: (i) => i == 0 ? title : '短标题',
+        subtitleFor: (i) => i == 0 ? subtitle : '',
+        actionsFor: (_) => const TorrentCoverActions(supportsCollection: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final photo = find.byType(Image);
+    const bounds = Rect.fromLTWH(60, 80, 240, 320);
+    expect(tester.getRect(photo), bounds);
+    expect(
+      tester
+          .getRect(find.byType(TorrentCoverCaption))
+          .overlaps(tester.getRect(photo)),
+      isTrue,
+    );
+    await tester.tap(find.byTooltip('下一个'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('短标题'), findsOneWidget);
+    expect(tester.getRect(photo), bounds);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FullScreenImageViewer.memory(
+          imageData: images.first,
+          caption: TorrentCoverCaption(title: title, subtitle: subtitle),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getRect(photo), bounds);
+  });
 
   testWidgets('长副标题可独立滚动，切换封面同步更新标题', (tester) async {
     final subtitle = '完整副标题' * 200;

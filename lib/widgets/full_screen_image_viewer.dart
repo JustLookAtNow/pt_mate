@@ -100,9 +100,10 @@ class _FullScreenImageViewerState extends State<FullScreenImageViewer> {
         backgroundColor: Colors.transparent,
         body: widget.caption == null
             ? image
-            : Column(
+            : Stack(
+                alignment: Alignment.bottomCenter,
                 children: [
-                  Expanded(child: ClipRect(child: image)),
+                  ClipRect(child: image),
                   SafeArea(
                     top: false,
                     minimum: const EdgeInsets.only(bottom: 24),

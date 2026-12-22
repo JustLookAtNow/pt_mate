@@ -335,9 +335,10 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
         onTap: () => Navigator.of(context).pop(),
         child: Scaffold(
           backgroundColor: Colors.transparent,
-          body: Column(
+          body: Stack(
+            alignment: Alignment.bottomCenter,
             children: [
-              Expanded(
+              SizedBox.expand(
                 child: ClipRect(
                   // 只观察指针，不参与手势竞争，确保原尺寸下也能直接双指缩放。
                   child: Listener(
@@ -405,6 +406,7 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
                   ),
                 ),
               ),
+              // 标题和操作悬浮于底部，不参与封面的尺寸计算。
               SafeArea(
                 top: false,
                 child: Padding(
