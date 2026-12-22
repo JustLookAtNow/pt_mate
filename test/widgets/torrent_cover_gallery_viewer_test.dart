@@ -345,6 +345,36 @@ void main() {
     expect(changes, [1]);
   });
 
+  testWidgets('首帧复用列表封面，仅预取下一张，翻页仍正常加载', (tester) async {
+    final requests = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TorrentCoverGalleryViewer(
+            itemCount: () => images.length,
+            initialIndex: 1,
+            initialImageData: images[1],
+            titleFor: (p) => 'Title $p',
+            loadCover: (p) async {
+              requests.add(p);
+              return images[p];
+            },
+          ),
+        ),
+      ),
+    );
+    MemoryImage displayed() =>
+        tester.widget<Image>(find.byType(Image)).image as MemoryImage;
+    expect(displayed().bytes, same(images[1]));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(requests, [2]);
+
+    await tester.tap(find.byTooltip('下一个'));
+    await tester.pumpAndSettle();
+    expect(displayed().bytes, same(images[2]));
+    expect(requests, isNot(contains(1)));
+  });
+
   testWidgets('初始加载显示第一张图与位置指示', (tester) async {
     await tester.pumpWidget(buildViewer());
     await tester.pumpAndSettle();

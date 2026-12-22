@@ -406,8 +406,8 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
                                         ),
                                         onRetryBatchAction:
                                             _buildRetryCallbackForItem(item),
-                                        onCoverTap: () =>
-                                            _openCoverGallery(index),
+                                        onCoverTap: (data) =>
+                                            _openCoverGallery(index, data),
                                         suspendImageLoading: _isFastScrolling,
                                         onTap: _isSelectionMode
                                             ? () => _onToggleSelection(
@@ -890,7 +890,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
   }
 
   /// 打开封面画廊查看器，可左右翻页并联动滚动列表。
-  void _openCoverGallery(int listIndex) {
+  void _openCoverGallery(int listIndex, Uint8List? initialImageData) {
     final provider = Provider.of<AggregateSearchProvider>(
       context,
       listen: false,
@@ -922,6 +922,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
         return TorrentCoverGalleryViewer(
           itemCount: () => computeCoverIndices().length,
           initialIndex: initialPosition,
+          initialImageData: initialImageData,
           actionsFor: (position) {
             final indices = computeCoverIndices();
             if (position < 0 || position >= indices.length) return null;

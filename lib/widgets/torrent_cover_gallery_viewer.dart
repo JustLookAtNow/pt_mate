@@ -31,6 +31,9 @@ class TorrentCoverGalleryViewer extends StatefulWidget {
   final int Function() itemCount;
   final int initialIndex;
 
+  /// 列表已显示的封面，打开画廊时可直接复用。
+  final Uint8List? initialImageData;
+
   /// 加载指定位置的封面数据；返回 null 表示无法加载（如条目已被移除）。
   final Future<Uint8List?> Function(int position) loadCover;
 
@@ -54,6 +57,7 @@ class TorrentCoverGalleryViewer extends StatefulWidget {
     super.key,
     required this.itemCount,
     required this.initialIndex,
+    this.initialImageData,
     required this.loadCover,
     required this.titleFor,
     this.subtitleFor,
@@ -102,7 +106,13 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
     _position = widget.initialIndex;
     _focusNode.requestFocus();
     _transformationController.addListener(_handleTransformChanged);
-    _loadCurrent();
+    _imageData = widget.initialImageData;
+    if (_imageData == null) {
+      _loadCurrent();
+    } else {
+      _isLoading = false;
+      _preloadNeighbors();
+    }
   }
 
   @override

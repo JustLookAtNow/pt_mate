@@ -105,7 +105,7 @@ class TorrentListItem extends StatelessWidget {
   final VoidCallback? onDownload;
 
   /// 点击封面回调；为 null 时保留内置的全屏预览行为
-  final VoidCallback? onCoverTap;
+  final ValueChanged<Uint8List?>? onCoverTap;
 
   final BatchOperationType? batchOperationType;
   final BatchItemState batchItemState;
@@ -436,7 +436,7 @@ class _TorrentListItemRow extends StatelessWidget {
   final VoidCallback? onRetryBatchAction;
   final VoidCallback? onToggleCollection;
   final VoidCallback? onDownload;
-  final VoidCallback? onCoverTap;
+  final ValueChanged<Uint8List?>? onCoverTap;
   final Color? aggregateSiteColor;
 
   const _TorrentListItemRow({
@@ -1144,8 +1144,8 @@ class TorrentCover extends StatefulWidget {
   final bool hasDouban;
   final bool hasImdb;
 
-  /// 点击封面回调；为 null 时使用内置全屏预览
-  final VoidCallback? onTap;
+  /// 点击时传递已加载的原图字节，未提供回调时使用内置全屏预览。
+  final ValueChanged<Uint8List?>? onTap;
   final TorrentListPresentation presentation;
 
   const TorrentCover({
@@ -1180,7 +1180,9 @@ class _TorrentCoverState extends State<TorrentCover> {
   @override
   void didUpdateWidget(TorrentCover oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.torrent.cover != widget.torrent.cover) {
+    if (oldWidget.torrent.cover != widget.torrent.cover ||
+        oldWidget.currentSite?.baseUrl != widget.currentSite?.baseUrl ||
+        oldWidget.currentSite?.cookie != widget.currentSite?.cookie) {
       _imageData = null;
     }
   }
@@ -1212,15 +1214,14 @@ class _TorrentCoverState extends State<TorrentCover> {
 
   void _handleTap(BuildContext context) {
     if (widget.torrent.cover.isEmpty) return;
+    final data = _imageData;
     if (widget.onTap != null) {
       FocusManager.instance.primaryFocus?.unfocus();
-      widget.onTap!();
-      // 打开外部封面画廊后重载小图：画廊成功加载会写入 ImageHttpClient 缓存，
-      // 此时重试可命中缓存（或与画廊共享同一进行中的请求）。
-      _reload();
+      widget.onTap!(data);
+      // 仅未加载成功的小图需要跟随画廊重试。
+      if (data == null) _reload();
       return;
     }
-    final data = _imageData;
     if (data != null) {
       _showCoverPreview(context, data);
     } else {

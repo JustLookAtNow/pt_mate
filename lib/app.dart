@@ -1720,7 +1720,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// 打开封面画廊查看器，可左右翻页并联动滚动列表。
-  void _openCoverGallery(int listIndex, {required int columns}) {
+  void _openCoverGallery(
+    int listIndex,
+    Uint8List? initialImageData, {
+    required int columns,
+  }) {
     final items = _filteredItems;
     if (listIndex < 0 || listIndex >= items.length) return;
     if (items[listIndex].cover.isEmpty) return;
@@ -1750,6 +1754,7 @@ class _HomePageState extends State<HomePage> {
         return TorrentCoverGalleryViewer(
           itemCount: () => computeCoverIndices().length,
           initialIndex: initialPosition,
+          initialImageData: initialImageData,
           actionsFor: (position) {
             final indices = computeCoverIndices();
             if (position < 0 || position >= indices.length) return null;
@@ -2609,8 +2614,9 @@ class _HomePageState extends State<HomePage> {
                           batchItemState: _batchItemStateFor(item.id),
                           batchErrorMessage: _batchItemErrorFor(item.id),
                           onRetryBatchAction: _buildRetryCallbackForItem(item),
-                          onCoverTap: () => _openCoverGallery(
+                          onCoverTap: (data) => _openCoverGallery(
                             index,
+                            data,
                             columns: twoColumns ? 2 : 1,
                           ),
                           onTap: () => _isSelectionMode
