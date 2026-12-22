@@ -1,9 +1,12 @@
 import '../widgets/pigeon_notice.dart';
+import '../widgets/torrent_text_contrast.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 
-import 'dart:ui';
+import 'dart:ui' hide Image;
+
+import '../services/image_http_client.dart';
 
 import 'package:html/dom.dart' as dom;
 import 'package:intl/intl.dart';
@@ -395,11 +398,14 @@ class TorrentDetailPage extends StatefulWidget {
   final List<DownloaderConfig> downloaderConfigs;
   final SiteConfig? siteConfig; // 可选的站点配置，用于聚合搜索
 
+  final ImageProvider? coverProvider;
+
   const TorrentDetailPage({
     super.key,
     required this.torrentItem,
     required this.siteFeatures,
     required this.downloaderConfigs,
+    this.coverProvider,
     this.siteConfig, // 可选参数
   });
 
@@ -448,6 +454,28 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
   dynamic _detail;
   bool _showImages = false;
   bool _showCover = false;
+  ImageProvider? _cover;
+  double? _coverRatio;
+  bool _coverFailed = false;
+  ImageStream? _coverStream;
+  late final _coverListener = ImageStreamListener(
+    (info, _) {
+      final ratio = info.image.width / info.image.height;
+      info.dispose();
+      _stopCoverListener();
+      setState(() => _coverRatio = ratio);
+    },
+    onError: (_, _) {
+      _stopCoverListener();
+      setState(() => _coverFailed = true);
+    },
+  );
+
+  void _stopCoverListener() {
+    _coverStream?.removeListener(_coverListener);
+    _coverStream = null;
+  }
+
   final List<String> _imageUrls = [];
   late bool _isCollected; // 分离收藏状态为独立变量
 
@@ -458,7 +486,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
   final GlobalKey _commentsKey = GlobalKey(); // 用于滚动到评论区
 
   // BBCode渲染缓存
-  String? _cachedRawContent;
+  (String, bool, Color?)? _cachedRawContent;
   Widget? _cachedBBCodeWidget;
 
   // WebView相关状态
@@ -483,6 +511,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
 
   @override
   void dispose() {
+    _stopCoverListener();
     _disposeWebView();
     super.dispose();
   }
@@ -507,6 +536,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
         _showImages = autoLoad;
         _showCover = showCover;
       });
+      if (_hasCover) await _loadCover();
     }
   }
 
@@ -1129,9 +1159,16 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
     debugPrint('当前标签栈: $tagStack');
   }
 
+  Color? get _nightCardColor {
+    final theme = Theme.of(context);
+    if (theme.brightness != Brightness.dark) return null;
+    return theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow;
+  }
+
   Widget buildBBCodeContent(String content) {
     // 检查缓存是否有效
-    final cacheKey = '$content|$_showImages'; // 包含显示图片状态的缓存键
+    final background = _nightCardColor;
+    final cacheKey = (content, _showImages, background);
     if (_cachedRawContent == cacheKey && _cachedBBCodeWidget != null) {
       return _cachedBBCodeWidget!;
     }
@@ -1193,6 +1230,12 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
     final stylesheet = defaultBBStylesheet(
       textStyle: const TextStyle(fontSize: 14, height: 1.5),
     ).copyWith(selectableText: true);
+
+    if (background != null) {
+      stylesheet.tags['color'] = stylesheet.tags['COLOR'] = DetailColorTag(
+        background,
+      );
+    }
 
     // 添加自定义Quote标签处理器
     stylesheet.tags['quote'] = CustomQuoteTag();
@@ -1795,16 +1838,17 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
   }
 
   Widget buildHtmlContent(String html) {
+    final background = _nightCardColor;
     return HtmlWidget(
       html,
+      key: ValueKey(background),
+      factoryBuilder: background == null
+          ? null
+          : () => DetailHtmlFactory(background),
       customWidgetBuilder: _buildHtmlImage,
       onTapUrl: (url) {
         UrlLauncherHelper.launchBrowser(context, url);
         return true;
-      },
-      customStylesBuilder: (element) {
-        // 可以根据需要自定义样式
-        return null;
       },
     );
   }
@@ -2143,19 +2187,71 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
       widget.siteFeatures.showCover &&
       widget.torrentItem.cover.isNotEmpty;
 
+  Future<void> _loadCover() async {
+    try {
+      var provider = widget.coverProvider;
+      if (provider == null) {
+        final response = await ImageHttpClient.instance.fetchImage(
+          widget.torrentItem.cover,
+          siteBaseUrl: widget.siteConfig?.baseUrl,
+          siteCookie: widget.siteConfig?.cookie,
+        );
+        if (!mounted) return;
+        provider = MemoryImage(Uint8List.fromList(response.data!));
+      }
+      // 尺寸和展示共用同一图片提供器，复用 Flutter 解码缓存。
+      _cover = provider;
+      _coverStream = provider.resolve(createLocalImageConfiguration(context));
+      _coverStream!.addListener(_coverListener);
+    } catch (_) {
+      if (mounted) setState(() => _coverFailed = true);
+    }
+  }
+
+  bool get _landscape => _hasCover && (_coverRatio ?? 0) > 1;
+
   Widget _poster() => ClipRRect(
     borderRadius: BorderRadius.circular(12),
     child: AspectRatio(
-      aspectRatio: 0.7,
-      child: CachedNetworkImage(
-        imageUrl: widget.torrentItem.cover,
-        siteConfig: widget.siteConfig,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) =>
-            const Center(child: Icon(Icons.broken_image_outlined)),
-      ),
+      aspectRatio: _landscape ? _coverRatio! : 0.7,
+      child: _coverFailed
+          ? const Center(child: Icon(Icons.broken_image_outlined))
+          : _coverRatio == null
+          ? const Center(child: CircularProgressIndicator())
+          : Image(
+              image: _cover!,
+              fit: _landscape ? BoxFit.contain : BoxFit.cover,
+            ),
     ),
   );
+
+  Widget _landscapeHeader(bool wide) {
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [_summary(wide), _actions(false)],
+    );
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: EdgeInsets.all(wide ? 12 : 10),
+        child: wide
+            ? Row(
+                spacing: 16,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 42, child: _poster()),
+                  Expanded(flex: 58, child: details),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 10,
+                children: [_poster(), details],
+              ),
+      ),
+    );
+  }
 
   Widget _summary(bool wide) {
     final item = widget.torrentItem;
@@ -2204,8 +2300,12 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
             height: 1.25,
           ),
         ),
-        if (item.smallDescr.trim().isNotEmpty && item.smallDescr != item.name)
-          Text(item.smallDescr, maxLines: 2, overflow: TextOverflow.ellipsis),
+        if (item.smallDescr.trim().isNotEmpty &&
+            item.smallDescr.trim() != item.name.trim())
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(item.smallDescr),
+          ),
         if (item.discount != DiscountType.normal || item.tags.isNotEmpty) ...[
           const SizedBox(height: 8),
           Wrap(
@@ -2347,7 +2447,9 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: gap,
       children: [
-        if (wide)
+        if (_landscape)
+          _landscapeHeader(wide)
+        else if (wide)
           _summary(true)
         else
           Card(
@@ -2406,6 +2508,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
         : SingleChildScrollView(child: content);
     final sidebar =
         wide &&
+        !_landscape &&
         (_hasCover ||
             widget.siteFeatures.supportDownload ||
             widget.siteFeatures.supportCollection ||
@@ -2417,33 +2520,29 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
           horizontal: wide ? 24 : 12,
           vertical: gap,
         ),
-        child: sidebar
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: gap,
-                children: [
-                  SizedBox(
-                    width: 212,
-                    child: SingleChildScrollView(
-                      child: Card(
-                        margin: EdgeInsets.zero,
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            spacing: 12,
-                            children: [
-                              if (_hasCover) _poster(),
-                              _actions(true),
-                            ],
-                          ),
-                        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: gap,
+          children: [
+            if (sidebar)
+              SizedBox(
+                width: 212,
+                child: SingleChildScrollView(
+                  child: Card(
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        spacing: 12,
+                        children: [if (_hasCover) _poster(), _actions(true)],
                       ),
                     ),
                   ),
-                  Expanded(child: main),
-                ],
-              )
-            : main,
+                ),
+              ),
+            Expanded(child: main),
+          ],
+        ),
       ),
     );
   }

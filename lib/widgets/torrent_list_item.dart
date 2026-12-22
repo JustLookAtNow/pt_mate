@@ -15,6 +15,7 @@ import 'dart:math' as math;
 import '../utils/format.dart';
 import 'cached_network_image.dart';
 import 'full_screen_image_viewer.dart';
+import 'torrent_cover_caption.dart';
 import 'torrent_swipe_actions.dart';
 
 // Helper method to parse rating
@@ -1192,7 +1193,13 @@ class _TorrentCoverState extends State<TorrentCover> {
     await showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.7),
-      builder: (context) => FullScreenImageViewer.memory(imageData: imageData),
+      builder: (context) => FullScreenImageViewer.memory(
+        imageData: imageData,
+        caption: TorrentCoverCaption(
+          title: widget.torrent.name,
+          subtitle: widget.torrent.smallDescr,
+        ),
+      ),
     );
   }
 

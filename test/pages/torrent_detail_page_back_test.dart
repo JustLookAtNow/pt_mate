@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:pt_mate/models/app_models.dart';
 import 'package:pt_mate/pages/torrent_detail_page.dart';
+import 'package:pt_mate/widgets/torrent_text_contrast.dart';
 import 'package:pt_mate/services/api/api_service.dart';
 import 'package:pt_mate/services/storage/storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,6 +37,10 @@ void main() {
     WidgetTester tester, {
     SiteConfig? siteConfig,
     String? description,
+    Brightness brightness = Brightness.light,
+    ImageProvider? cover,
+    String subtitle = '',
+    String title = '测试种子',
     SiteFeatures features = const SiteFeatures(
       supportDownload: false,
       supportCollection: false,
@@ -48,7 +54,13 @@ void main() {
       Provider<StorageService>.value(
         value: storage,
         child: MaterialApp(
-          theme: ThemeData(platform: platform),
+          theme: ThemeData(
+            platform: platform,
+            brightness: brightness,
+            cardTheme: brightness == Brightness.dark
+                ? const CardThemeData(color: Color(0xff1c2452))
+                : null,
+          ),
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
@@ -57,8 +69,8 @@ void main() {
                     builder: (_) => TorrentDetailPage(
                       torrentItem: TorrentItem(
                         id: '42',
-                        name: '测试种子',
-                        smallDescr: '',
+                        name: title,
+                        smallDescr: subtitle,
                         discount: DiscountType.free,
                         tags: const [TagType.fourK],
                         discountEndTime: null,
@@ -69,8 +81,11 @@ void main() {
                         sizeBytes: 0,
                         createdDate: DateTime(2026),
                         imageList: const [],
-                        cover: '',
+                        cover: cover == null
+                            ? ''
+                            : 'https://example.invalid/cover.png',
                       ),
+                      coverProvider: cover,
                       siteFeatures: features,
                       downloaderConfigs: const [],
                       siteConfig: siteConfig,
@@ -103,7 +118,124 @@ void main() {
     features: SiteFeatures(nativeDetail: nativeDetail),
   );
 
+  const surface = Color(0xff1c2452);
+  double contrast(Color color) =>
+      (color.computeLuminance() + .05) / (surface.computeLuminance() + .05);
+
+  test('夜间 BBCode 修正黑色和深蓝色，保留明亮文字与字重', () {
+    final tag = DetailColorTag(surface);
+    TextStyle styled(String hex) => tag.transformStyle(
+      const TextStyle(fontWeight: FontWeight.bold),
+      {hex: ''},
+    );
+    expect(contrast(styled('#000000').color!), greaterThanOrEqualTo(4.5));
+    expect(contrast(styled('#000080').color!), greaterThanOrEqualTo(4.5));
+    expect(styled('#000080').fontWeight, FontWeight.bold);
+    expect(styled('#ffff00').color, const Color(0xffffff00));
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('详情 HTML 文字对比度与自带背景 ${brightness.name}', (tester) async {
+      await openDetail(
+        tester,
+        siteConfig: webSite(nativeDetail: true),
+        brightness: brightness,
+        description:
+            '<p style="color:black">黑色</p><p style="background-color:transparent;color:#111111">透明底</p>'
+            '<p><font color="#000080">深蓝</font></p>'
+            '<p><span style="color:rgb(30,30,30)">深灰</span></p>'
+            '<p style="color:#ffff00">亮黄</p>'
+            '<div style="background-color:white"><p style="color:#000000">白底黑字</p></div>',
+      );
+      await tester.pumpAndSettle();
+      Color textColor(String label) {
+        final rich = tester.widget<RichText>(
+          find.byWidgetPredicate(
+            (w) => w is RichText && w.text.toPlainText() == label,
+          ),
+        );
+        Color? color;
+        rich.text.visitChildren((span) {
+          if (span.toPlainText() == label) color = span.style?.color ?? color;
+          return true;
+        });
+        return color ?? rich.text.style!.color!;
+      }
+
+      if (brightness == Brightness.dark) {
+        for (final label in ['黑色', '深蓝', '深灰', '透明底']) {
+          expect(
+            contrast(textColor(label)),
+            greaterThanOrEqualTo(4.5),
+            reason: label,
+          );
+        }
+      } else {
+        expect(textColor('黑色'), Colors.black);
+        expect(textColor('深蓝'), const Color(0xff000080));
+      }
+      expect(textColor('亮黄'), const Color(0xffffff00));
+      expect(textColor('白底黑字'), Colors.black);
+    });
+  }
+
   for (final width in [360.0, 1000.0]) {
+    for (final imageWidth in [160, 90, 60]) {
+      testWidgets('详情封面 ${imageWidth}x90 与完整标题 ${width}px', (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 760);
+        addTearDown(tester.view.reset);
+        final provider = MemoryImage(Uint8List(1));
+        final frame = (await tester.runAsync(
+          () => createTestImage(width: imageWidth, height: 90),
+        ))!;
+        imageCache.putIfAbsent(
+          provider,
+          () => OneFrameImageStreamCompleter(
+            Future.value(ImageInfo(image: frame)),
+          ),
+        );
+        final subtitle = '国英双语音轨 简繁中文字幕 ' * 12;
+        final title =
+            'Blue Planet II S01 2017 2160p UHD BluRay HDR10 HEVC DTS-HD MA 5.1';
+        await openDetail(
+          tester,
+          siteConfig: webSite(nativeDetail: true),
+          description: '<p>种子描述</p>',
+          features: const SiteFeatures(),
+          cover: provider,
+          subtitle: subtitle,
+          title: title,
+        );
+        await tester.pumpAndSettle();
+        final photo = find.image(provider);
+        final bounds = tester.getRect(photo);
+        final heading = tester.getRect(find.text(title));
+        expect(tester.widget<Text>(find.text(title)).maxLines, isNull);
+        expect(tester.widget<Text>(find.text(subtitle)).maxLines, isNull);
+        final download = tester.getCenter(find.text('下载'));
+        final favorite = tester.getCenter(find.text('收藏'));
+        if (imageWidth > 90) {
+          expect(bounds.width / bounds.height, closeTo(16 / 9, .01));
+          expect(tester.widget<Image>(photo).fit, BoxFit.contain);
+          expect(download.dy, favorite.dy);
+          expect(
+            tester.getTopLeft(find.text('影片简介')).dx,
+            lessThan(bounds.center.dx),
+          );
+          if (width <= 768) {
+            expect(heading.top, greaterThan(bounds.bottom));
+          } else {
+            expect(heading.left, greaterThan(bounds.right));
+            expect(download.dx, greaterThan(bounds.right));
+          }
+        } else {
+          expect(heading.left, greaterThan(bounds.right));
+          if (width > 768) expect(download.dy, lessThan(favorite.dy));
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
     testWidgets('详情摘要与操作布局 ${width}px', (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = Size(width, 760);

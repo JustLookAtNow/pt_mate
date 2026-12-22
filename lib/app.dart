@@ -1740,6 +1740,13 @@ class _HomePageState extends State<HomePage> {
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.7),
       builder: (dialogContext) {
+        int? resolveItemIndex(int position) {
+          final indices = computeCoverIndices();
+          if (position < 0 || position >= indices.length) return null;
+          final i = indices[position];
+          return i < _filteredItems.length ? i : null;
+        }
+
         return TorrentCoverGalleryViewer(
           itemCount: () => computeCoverIndices().length,
           initialIndex: initialPosition,
@@ -1761,13 +1768,12 @@ class _HomePageState extends State<HomePage> {
             );
           },
           titleFor: (position) {
-            final indices = computeCoverIndices();
-            final i = (position >= 0 && position < indices.length)
-                ? indices[position]
-                : null;
-            return (i != null && i < _filteredItems.length)
-                ? _filteredItems[i].name
-                : '';
+            final i = resolveItemIndex(position);
+            return i != null ? _filteredItems[i].name : '';
+          },
+          subtitleFor: (position) {
+            final i = resolveItemIndex(position);
+            return i != null ? _filteredItems[i].smallDescr : '';
           },
           loadCover: (position) async {
             final indices = computeCoverIndices();

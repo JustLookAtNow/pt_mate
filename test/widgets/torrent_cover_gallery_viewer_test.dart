@@ -35,6 +35,7 @@ void main() {
 
   Widget buildViewer({
     int initialIndex = 0,
+    String Function(int)? subtitleFor,
     ValueChanged<int>? onPageChanged,
     int Function()? itemCount,
     bool Function()? hasMore,
@@ -48,6 +49,7 @@ void main() {
           initialIndex: initialIndex,
           loadCover: loadCover,
           titleFor: (p) => 'Title $p',
+          subtitleFor: subtitleFor,
           actionsFor: actionsFor,
           onPageChanged: onPageChanged,
           hasMore: hasMore,
@@ -127,6 +129,30 @@ void main() {
     await second.up();
     await tester.pumpAndSettle();
   }
+
+  testWidgets('长副标题可独立滚动，切换封面同步更新标题', (tester) async {
+    final subtitle = '完整副标题' * 200;
+    await tester.pumpWidget(
+      buildViewer(subtitleFor: (i) => i == 0 ? subtitle : '第二张'),
+    );
+    await tester.pumpAndSettle();
+    final caption = find.text(subtitle);
+    expect(tester.widget<Text>(caption).maxLines, isNull);
+    final title = find.text('Title 0  (1 / 3)');
+    expect(tester.widget<Text>(title).maxLines, isNull);
+    final top = tester.getTopLeft(title).dy;
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -100),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(title).dy, lessThan(top));
+    await tester.tap(find.byTooltip('下一个'));
+    await tester.pumpAndSettle();
+    expect(find.text('Title 1  (2 / 3)'), findsOneWidget);
+    expect(find.text('第二张'), findsOneWidget);
+    expect(caption, findsNothing);
+  });
 
   for (final zoomIn in [true, false]) {
     testWidgets('初始状态直接双指${zoomIn ? '放大' : '缩小'}且不翻页或关闭', (tester) async {

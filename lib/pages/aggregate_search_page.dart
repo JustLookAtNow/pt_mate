@@ -912,6 +912,13 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.7),
       builder: (dialogContext) {
+        int? resolveItemIndex(int position) {
+          final indices = computeCoverIndices();
+          if (position < 0 || position >= indices.length) return null;
+          final i = indices[position];
+          return i < items.length ? i : null;
+        }
+
         return TorrentCoverGalleryViewer(
           itemCount: () => computeCoverIndices().length,
           initialIndex: initialPosition,
@@ -935,11 +942,12 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
             );
           },
           titleFor: (position) {
-            final indices = computeCoverIndices();
-            final i = (position >= 0 && position < indices.length)
-                ? indices[position]
-                : null;
-            return (i != null && i < items.length) ? items[i].torrent.name : '';
+            final i = resolveItemIndex(position);
+            return i != null ? items[i].torrent.name : '';
+          },
+          subtitleFor: (position) {
+            final i = resolveItemIndex(position);
+            return i != null ? items[i].torrent.smallDescr : '';
           },
           loadCover: (position) async {
             final indices = computeCoverIndices();
