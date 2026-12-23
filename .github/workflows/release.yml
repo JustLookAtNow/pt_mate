@@ -751,6 +751,10 @@ jobs:
 
         DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/tag/${VERSION_TAG}"
         ANDROID_DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/${VERSION_TAG}/pt_mate-${VERSION}-arm64-v8a.apk"
+        WINDOWS_DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/${VERSION_TAG}/pt_mate-${VERSION}-windows-x64.exe"
+        WINDOWS_ARTIFACT="windows-artifact/pt_mate-${VERSION}-windows-x64.exe"
+        test -f "$WINDOWS_ARTIFACT"
+        WINDOWS_SHA256="$(sha256sum "$WINDOWS_ARTIFACT" | awk '{print $1}')"
         
         # Build JSON payload safely
         JSON_PAYLOAD=$(jq -n \
@@ -758,11 +762,15 @@ jobs:
           --arg release_notes "$RELEASE_NOTES" \
           --arg download_url "$DOWNLOAD_URL" \
           --arg android_download_url "$ANDROID_DOWNLOAD_URL" \
+          --arg windows_download_url "$WINDOWS_DOWNLOAD_URL" \
+          --arg windows_sha256 "$WINDOWS_SHA256" \
           '{
             version: $version,
             release_notes: $release_notes,
             download_url: $download_url,
-            android_download_url: $android_download_url
+            android_download_url: $android_download_url,
+            windows_download_url: $windows_download_url,
+            windows_sha256: $windows_sha256
           }')
 
         echo "Sending version update to $UPDATE_SERVER_URL/api/v1/github/version-update"

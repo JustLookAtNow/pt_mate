@@ -77,6 +77,8 @@ func (s *AppService) CheckUpdate(c *gin.Context) {
 		response.ReleaseNotes = latestVersion.ReleaseNotes
 		response.DownloadURL = latestVersion.DownloadURL
 		response.AndroidDownloadURL = latestVersion.AndroidDownloadURL
+		response.WindowsDownloadURL = latestVersion.WindowsDownloadURL
+		response.WindowsSHA256 = latestVersion.WindowsSHA256
 
 		// Backward compatibility: Android clients that only read download_url
 		// should still get direct APK url when available.

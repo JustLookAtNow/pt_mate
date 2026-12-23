@@ -30,10 +30,14 @@ PTMate应用的后端服务，提供自动更新检查和使用统计功能。
   "has_update": true,
   "latest_version": "2.12.0",
   "release_notes": "新功能和修复...",
-  "download_url": "https://github.com/user/repo/releases/tag/v2.12.0",
-  "android_download_url": "https://github.com/user/repo/releases/download/v2.12.0/pt_mate-2.12.0-arm64-v8a.apk"
+  "download_url": "https://github.com/JustLookAtNow/pt_mate/releases/tag/v2.12.0",
+  "android_download_url": "https://github.com/JustLookAtNow/pt_mate/releases/download/v2.12.0/pt_mate-2.12.0-arm64-v8a.apk",
+  "windows_download_url": "https://github.com/JustLookAtNow/pt_mate/releases/download/v2.12.0/pt_mate-2.12.0-windows-x64.exe",
+  "windows_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 }
 ```
+
+`windows_download_url` 和 `windows_sha256` 为可选字段，未配置时不会出现在响应中，历史版本记录与旧客户端继续使用 `download_url`。Windows 客户端请求更新时，`download_url` 保持为原发布页地址，供不支持 `windows_download_url` 的旧客户端回退使用。
 
 ### 2. GitHub Actions版本更新
 
@@ -44,10 +48,14 @@ PTMate应用的后端服务，提供自动更新检查和使用统计功能。
 {
   "version": "2.12.0",
   "release_notes": "发布说明...",
-  "download_url": "https://github.com/user/repo/releases/tag/v2.12.0",
-  "android_download_url": "https://github.com/user/repo/releases/download/v2.12.0/pt_mate-2.12.0-arm64-v8a.apk"
+  "download_url": "https://github.com/JustLookAtNow/pt_mate/releases/tag/v2.12.0",
+  "android_download_url": "https://github.com/JustLookAtNow/pt_mate/releases/download/v2.12.0/pt_mate-2.12.0-arm64-v8a.apk",
+  "windows_download_url": "https://github.com/JustLookAtNow/pt_mate/releases/download/v2.12.0/pt_mate-2.12.0-windows-x64.exe",
+  "windows_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 }
 ```
+
+`windows_download_url` 和 `windows_sha256` 为可选字段。更新已存在的版本时，如果请求未携带这两个字段，将保留数据库中已有的 Windows 发布信息。
 
 ## 环境配置
 
