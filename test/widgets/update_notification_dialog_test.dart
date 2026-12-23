@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pt_mate/services/app_update_flow_controller.dart';
@@ -21,6 +22,38 @@ void main() {
     expect(find.text('后台'), findsNothing);
     expect(find.text('取消'), findsNothing);
   });
+
+  testWidgets(
+    'Windows starts in-app without APK permissions and offers manual fallback',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        var attempts = 0;
+        final controller = AppUpdateFlowController(
+          startUpdate:
+              ({
+                required updateResult,
+                required onProgress,
+                cancelToken,
+              }) async {
+                attempts++;
+                throw StateError('更新下载失败');
+              },
+        );
+        await _pumpOpenDialog(tester, controller);
+        await tester.tap(find.text('立即更新'));
+        await tester.pump();
+        expect(attempts, 1);
+        expect(find.text('手动下载'), findsOneWidget);
+        await tester.tap(find.text('重试'));
+        await tester.pump();
+        expect(attempts, 2);
+        await tester.pump(const Duration(seconds: 5));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
 
   testWidgets('shows background and cancel actions while download is running', (
     tester,
@@ -48,7 +81,7 @@ AppUpdateFlowController _buildController() {
   return AppUpdateFlowController(
     notificationService: _FakeNotificationService(),
     clearDownloadedApks: () async => 0,
-    startAndroidUpdate: ({
+    startUpdate: ({
       required updateResult,
       required onProgress,
       cancelToken,
@@ -75,6 +108,8 @@ Future<void> _pumpOpenDialog(
                       hasUpdate: true,
                       latestVersion: '2.27.0',
                       releaseNotes: '更新内容',
+                      windowsDownloadUrl: 'https://github.com/JustLookAtNow/pt_mate/releases/download/v2.27.0/pt_mate-2.27.0-windows-x64.exe',
+                      windowsSha256: 'a' * 64,
                       androidDownloadUrl: 'https://example.com/app.apk',
                     ),
                     flowController: controller,

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 
 import 'app.dart';
+import 'services/windows_update_installer.dart';
 import 'services/storage/storage_service.dart';
 import 'services/logging/log_file_service.dart';
 import 'services/network/network_timeout_settings.dart';
@@ -13,6 +14,9 @@ void main() async {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+        await WindowsUpdateInstaller.cleanup();
+      }
 
       String? secureStorageFailureCode;
       try {

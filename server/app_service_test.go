@@ -104,8 +104,8 @@ func TestCheckUpdate(t *testing.T) {
 				// 3. getLatestVersion
 				mock.ExpectQuery(`SELECT \* FROM "app_versions" WHERE .*is_latest = \$1 AND is_published = \$2.*is_beta = \$3.* LIMIT \$4`).
 					WithArgs(true, true, false, 1).
-					WillReturnRows(sqlmock.NewRows([]string{"version", "release_notes", "download_url", "android_download_url", "is_latest", "is_beta", "is_published", "created_at"}).
-						AddRow("1.1.0", "New features", "https://example.com/release", "http://example.com/app.apk", true, false, true, time.Now()))
+					WillReturnRows(sqlmock.NewRows([]string{"version", "release_notes", "download_url", "android_download_url", "windows_download_url", "windows_sha256", "is_latest", "is_beta", "is_published", "created_at"}).
+						AddRow("1.1.0", "New features", "https://example.com/release", "http://example.com/app.apk", nil, nil, true, false, true, time.Now()))
 			},
 			expectedStatus: http.StatusOK,
 			expectedBody: CheckUpdateResponse{
@@ -156,6 +156,80 @@ func TestCheckUpdate(t *testing.T) {
 			request: CheckUpdateRequest{
 				DeviceID:   "test-device",
 				Platform:   "ios",
+				AppVersion: "1.0.0",
+				IsBeta:     false,
+			},
+			setupMock: func(mock sqlmock.Sqlmock) {
+				mock.ExpectQuery(`SELECT \* FROM "app_statistics" WHERE device_id = \$1 ORDER BY "app_statistics"."id" LIMIT \$2`).
+					WithArgs("test-device", 1).
+					WillReturnRows(sqlmock.NewRows([]string{"id", "total_launches"}).AddRow(1, 10))
+				mock.ExpectBegin()
+				mock.ExpectExec(`UPDATE "app_statistics" SET`).
+					WillReturnResult(sqlmock.NewResult(1, 1))
+				mock.ExpectCommit()
+
+				mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO app_activity (device_id, platform, app_version, seen_date, seen_at)
+            VALUES ($1, $2, $3, ($4::date), $5)
+            ON CONFLICT (device_id, seen_date) DO NOTHING`)).
+					WillReturnResult(sqlmock.NewResult(1, 1))
+
+				mock.ExpectQuery(`SELECT \* FROM "app_versions" WHERE .*is_latest = \$1 AND is_published = \$2.*is_beta = \$3.* LIMIT \$4`).
+					WithArgs(true, true, false, 1).
+					WillReturnRows(sqlmock.NewRows([]string{"version", "release_notes", "download_url", "android_download_url", "is_latest", "is_beta", "is_published", "created_at"}).
+						AddRow("1.1.0", "New features", "https://example.com/release", "http://example.com/app.apk", true, false, true, time.Now()))
+			},
+			expectedStatus: http.StatusOK,
+			expectedBody: CheckUpdateResponse{
+				HasUpdate:          true,
+				LatestVersion:      "1.1.0",
+				ReleaseNotes:       "New features",
+				DownloadURL:        "https://example.com/release",
+				AndroidDownloadURL: "http://example.com/app.apk",
+			},
+		},
+		{
+			name: "Windows Update Keeps Release Page And Includes Direct Download And SHA256",
+			request: CheckUpdateRequest{
+				DeviceID:   "test-device",
+				Platform:   "windows",
+				AppVersion: "1.0.0",
+				IsBeta:     false,
+			},
+			setupMock: func(mock sqlmock.Sqlmock) {
+				mock.ExpectQuery(`SELECT \* FROM "app_statistics" WHERE device_id = \$1 ORDER BY "app_statistics"."id" LIMIT \$2`).
+					WithArgs("test-device", 1).
+					WillReturnRows(sqlmock.NewRows([]string{"id", "total_launches"}).AddRow(1, 10))
+				mock.ExpectBegin()
+				mock.ExpectExec(`UPDATE "app_statistics" SET`).
+					WillReturnResult(sqlmock.NewResult(1, 1))
+				mock.ExpectCommit()
+
+				mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO app_activity (device_id, platform, app_version, seen_date, seen_at)
+            VALUES ($1, $2, $3, ($4::date), $5)
+            ON CONFLICT (device_id, seen_date) DO NOTHING`)).
+					WillReturnResult(sqlmock.NewResult(1, 1))
+
+				mock.ExpectQuery(`SELECT \* FROM "app_versions" WHERE .*is_latest = \$1 AND is_published = \$2.*is_beta = \$3.* LIMIT \$4`).
+					WithArgs(true, true, false, 1).
+					WillReturnRows(sqlmock.NewRows([]string{"version", "release_notes", "download_url", "android_download_url", "windows_download_url", "windows_sha256", "is_latest", "is_beta", "is_published", "created_at"}).
+						AddRow("1.1.0", "New features", "https://example.com/release", "http://example.com/app.apk", "https://example.com/app.exe", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", true, false, true, time.Now()))
+			},
+			expectedStatus: http.StatusOK,
+			expectedBody: CheckUpdateResponse{
+				HasUpdate:          true,
+				LatestVersion:      "1.1.0",
+				ReleaseNotes:       "New features",
+				DownloadURL:        "https://example.com/release",
+				AndroidDownloadURL: "http://example.com/app.apk",
+				WindowsDownloadURL: "https://example.com/app.exe",
+				WindowsSHA256:      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			},
+		},
+		{
+			name: "Historical Version Without Windows Metadata Remains Compatible",
+			request: CheckUpdateRequest{
+				DeviceID:   "test-device",
+				Platform:   "windows",
 				AppVersion: "1.0.0",
 				IsBeta:     false,
 			},
@@ -246,6 +320,17 @@ func TestCheckUpdate(t *testing.T) {
 			err := json.Unmarshal(w.Body.Bytes(), &response)
 			assert.NoError(t, err)
 			assert.Equal(t, tt.expectedBody, response)
+
+			var rawBody map[string]interface{}
+			assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &rawBody))
+			if tt.expectedBody.WindowsDownloadURL == "" {
+				_, exists := rawBody["windows_download_url"]
+				assert.False(t, exists)
+			}
+			if tt.expectedBody.WindowsSHA256 == "" {
+				_, exists := rawBody["windows_sha256"]
+				assert.False(t, exists)
+			}
 
 			// Ensure all expectations were met
 			assert.NoError(t, mock.ExpectationsWereMet())
