@@ -41,6 +41,7 @@ import 'services/downloader/single_download_flow.dart';
 
 import 'pages/server_settings_page.dart';
 import 'widgets/pigeon.dart';
+import 'widgets/pigeon_floating_actions.dart';
 import 'widgets/qb_speed_indicator.dart';
 import 'widgets/batch_progress_card.dart';
 import 'widgets/home_search_dialog.dart';
@@ -934,7 +935,8 @@ typedef _FeedIssue = ({
   NoticeAction? action,
 });
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage>
+    with FloatingActionVisibility<HomePage> {
   final _aggregateViewKey = GlobalKey<AggregateSearchViewState>();
   HomeSearchMode _searchMode = HomeSearchMode.currentSite;
   HomeSearchRequest? _aggregateRequest;
@@ -1116,6 +1118,7 @@ class _HomePageState extends State<HomePage> {
       _error = null;
       _sortBy = 'none';
       _sortAscending = false;
+      showFloatingActions = true;
       _headerProgress = 1.0;
       _lastScrollOffset = 0.0;
     });
@@ -1317,34 +1320,6 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Widget _buildHomeToolbar(BuildContext context) {
-    final keyword = _keywordCtrl.text.trim();
-    return Row(
-      key: const ValueKey('home-feed-toolbar'),
-      children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            key: const ValueKey('home-feed-search'),
-            onPressed: _isSelectionMode ? null : _showSearchDialog,
-            icon: const Icon(Icons.search, size: 19),
-            label: Text(
-              keyword.isEmpty ? '搜索资源' : keyword,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              semanticsLabel: keyword.isEmpty ? null : '搜索资源，当前关键词：$keyword',
-            ),
-            style: OutlinedButton.styleFrom(
-              alignment: Alignment.centerLeft,
-              minimumSize: const Size(0, 44),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        _buildHomeSortMenu(context),
-      ],
-    );
-  }
-
   Widget _buildHomeSortMenu(BuildContext context) {
     const options = {
       'none': '默认排序',
@@ -1502,24 +1477,32 @@ class _HomePageState extends State<HomePage> {
                   ),
                 if (showCategory && showFavorites) const SizedBox(width: 6),
                 if (showFavorites) favorites,
-                if (showCategory || showFavorites) const SizedBox(width: 14),
+                if (showCategory || showFavorites) const SizedBox(width: 6),
+                _buildHomeSortMenu(context),
+                const SizedBox(width: 14),
                 Expanded(child: tags),
               ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (showCategory || showFavorites) ...[
-                  Row(
-                    children: [
-                      if (showCategory) Flexible(child: category),
-                      if (showCategory && showFavorites)
-                        const SizedBox(width: 6),
-                      if (showFavorites) favorites,
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          if (showCategory) Flexible(child: category),
+                          if (showCategory && showFavorites)
+                            const SizedBox(width: 6),
+                          if (showFavorites) favorites,
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    _buildHomeSortMenu(context),
+                  ],
+                ),
+                const SizedBox(height: 4),
                 tags,
               ],
             ),
@@ -1588,6 +1571,7 @@ class _HomePageState extends State<HomePage> {
         _sortBy = 'none';
         _sortAscending = false;
         // 重置显示状态
+        showFloatingActions = true;
         _headerProgress = 1.0;
         _lastScrollOffset = 0.0;
       });
@@ -2015,6 +1999,7 @@ class _HomePageState extends State<HomePage> {
         provider.setLoading(false);
         if (_isSelectionMode) _onCancelSelection();
         setState(() {
+          showFloatingActions = true;
           _searchMode = HomeSearchMode.aggregate;
           _aggregateSelectionMode = false;
           _aggregateRequest = HomeSearchRequest(
@@ -2051,6 +2036,7 @@ class _HomePageState extends State<HomePage> {
     if (!_isAggregateMode) return;
     _aggregateViewKey.currentState?.leaveAggregate();
     setState(() {
+      showFloatingActions = true;
       _searchMode = HomeSearchMode.currentSite;
       _aggregateSelectionMode = false;
       _aggregateSearchAvailable = true;
@@ -2296,6 +2282,7 @@ class _HomePageState extends State<HomePage> {
         }
 
         final appBar = _buildHomeAppBar(context);
+        final actions = _buildFloatingActions();
         return PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, result) async {
@@ -2341,39 +2328,37 @@ class _HomePageState extends State<HomePage> {
             onSettingsChanged: _reloadCategories,
             appBar: appBar,
             desktopAppBar: appBar,
-            body: IndexedStack(
-              index: _isAggregateMode ? 1 : 0,
-              children: [
-                _buildCurrentSiteBody(showCoverSetting),
-                if (_aggregateRequest != null)
-                  AggregateSearchView(
-                    key: _aggregateViewKey,
-                    request: _aggregateRequest!,
-                    active: _isAggregateMode,
-                    searchService: widget.aggregateSearchService,
-                    onSearchRequested: _showSearchDialog,
-                    onExitRequested: _returnToCurrentSite,
-                    onSelectionModeChanged: (selected) {
-                      if (!mounted || _aggregateSelectionMode == selected) {
-                        return;
-                      }
-                      setState(() => _aggregateSelectionMode = selected);
-                    },
-                    onSearchAvailabilityChanged: (available) {
-                      if (!mounted || _aggregateSearchAvailable == available) {
-                        return;
-                      }
-                      setState(() => _aggregateSearchAvailable = available);
-                    },
-                  ),
-              ],
+            body: trackFloatingActions(
+              IndexedStack(
+                index: _isAggregateMode ? 1 : 0,
+                children: [
+                  _buildCurrentSiteBody(showCoverSetting),
+                  if (_aggregateRequest != null)
+                    AggregateSearchView(
+                      key: _aggregateViewKey,
+                      request: _aggregateRequest!,
+                      active: _isAggregateMode,
+                      searchService: widget.aggregateSearchService,
+                      onSearchRequested: _showSearchDialog,
+                      onExitRequested: _returnToCurrentSite,
+                      onSelectionModeChanged: (selected) {
+                        if (!mounted || _aggregateSelectionMode == selected) {
+                          return;
+                        }
+                        setState(() => _aggregateSelectionMode = selected);
+                      },
+                      onSearchAvailabilityChanged: (available) {
+                        if (!mounted ||
+                            _aggregateSearchAvailable == available) {
+                          return;
+                        }
+                        setState(() => _aggregateSearchAvailable = available);
+                      },
+                    ),
+                ],
+              ),
             ),
-            floatingActionButton: _isAggregateMode && !_aggregateSelectionMode
-                ? _buildSearchButton(
-                    context,
-                    enabled: _aggregateSearchAvailable,
-                  )
-                : null,
+            floatingActionButton: showFloatingActions ? actions : null,
             floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
           ),
         );
@@ -2381,34 +2366,49 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildSearchButton(BuildContext context, {bool enabled = true}) {
-    return ScreenUtils.isLargeScreen(context)
-        ? FloatingActionButton.extended(
-            key: const ValueKey('home-search-fab'),
-            heroTag: 'home-search-fab',
-            onPressed: enabled ? _showSearchDialog : null,
-            icon: const Icon(Icons.search),
-            label: const Text('搜索'),
-          )
-        : FloatingActionButton(
-            key: const ValueKey('home-search-fab'),
-            heroTag: 'home-search-fab',
-            onPressed: enabled ? _showSearchDialog : null,
-            tooltip: '搜索',
-            child: const Icon(Icons.search),
-          );
+  PigeonFloatingActions? _buildFloatingActions() {
+    if (_isAggregateMode ? _aggregateSelectionMode : _isSelectionMode) {
+      return null;
+    }
+    return PigeonFloatingActions(
+      children: [
+        if (!_isAggregateMode)
+          PigeonFloatingAction(
+            key: const ValueKey('home-feed-switch-site'),
+            label: '切换站点',
+            icon: Icons.swap_horiz_rounded,
+            fill: PigeonPalette.gold,
+            onPressed: _showSiteSelectionDialog,
+          ),
+        PigeonFloatingAction(
+          key: ValueKey(
+            _isAggregateMode ? 'home-search-fab' : 'home-feed-search',
+          ),
+          label: '搜索',
+          icon: Icons.search,
+          fill: PigeonPalette.orange,
+          onPressed: _isAggregateMode && !_aggregateSearchAvailable
+              ? null
+              : _showSearchDialog,
+        ),
+      ],
+    );
   }
 
   PreferredSizeWidget _buildHomeAppBar(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
+    final keyword = _keywordCtrl.text.trim();
     return PigeonHeader(
       title: _isAggregateMode ? '聚合搜索 - PT Mate' : _currentSite?.name ?? '选择站点',
-      titleKey: const ValueKey('home-feed-switch-site'),
-      onTitleTap: _isAggregateMode || _isSelectionMode
+      subtitle: _isAggregateMode || keyword.isEmpty
           ? null
-          : _showSiteSelectionDialog,
-      toolbar: _isAggregateMode ? null : _buildHomeToolbar(context),
-      inline: !_isAggregateMode && width >= 960,
+          : Text(
+              keyword,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              semanticsLabel: '当前关键词：$keyword',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
       actions: [
         ConstrainedBox(
           constraints: BoxConstraints(
@@ -2643,7 +2643,12 @@ class _HomePageState extends State<HomePage> {
                           physics: const AlwaysScrollableScrollPhysics(),
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: const EdgeInsets.only(bottom: 16),
+                          padding: EdgeInsets.only(
+                            bottom: PigeonFloatingActions.bottomClearance(
+                              context,
+                              2,
+                            ),
+                          ),
                           itemCount: rowCount + (_hasMore ? 1 : 0),
                           itemBuilder: (context, row) {
                             if (row == rowCount) {
