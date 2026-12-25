@@ -1,1 +1,40 @@
-{"baseUrls":["https://api.cangbao.ge"],"discountMapping":{},"features":{"advancedSearch":true,"categorySearch":true,"commentDetail":true,"download":true,"downloadHistory":false,"favorites":true,"torrentDetail":true,"torrentSearch":true,"userProfile":true},"id":"cbg","isShow":true,"logo":"assets/sites_icon/cbg.png","name":"藏宝阁","primaryUrl":"https://api.cangbao.ge","searchCategories":[{"displayName":"综合","id":"normal","parameters":"{\"mode\": \"normal\"}"},{"displayName":"电影","id":"movie","parameters":"{\"mode\": \"movie\"}"},{"displayName":"电视","id":"tvshow","parameters":"{\"mode\": \"tvshow\"}"}],"siteType":"M-Team"}
+{
+  "baseUrls": [
+    "https://api.cangbao.ge"
+  ],
+  "discountMapping": {},
+  "features": {
+    "advancedSearch": true,
+    "categorySearch": true,
+    "commentDetail": true,
+    "download": true,
+    "downloadHistory": false,
+    "favorites": true,
+    "torrentDetail": true,
+    "torrentSearch": true,
+    "userProfile": true
+  },
+  "id": "cbg",
+  "isShow": true,
+  "logo": "assets/sites_icon/cbg.png",
+  "name": "藏宝阁",
+  "primaryUrl": "https://api.cangbao.ge",
+  "searchCategories": [
+    {
+      "displayName": "综合",
+      "id": "normal",
+      "parameters": "{\"mode\": \"normal\"}"
+    },
+    {
+      "displayName": "电影",
+      "id": "movie",
+      "parameters": "{\"mode\": \"movie\"}"
+    },
+    {
+      "displayName": "电视",
+      "id": "tvshow",
+      "parameters": "{\"mode\": \"tvshow\"}"
+    }
+  ],
+  "siteType": "M-Team"
+}
