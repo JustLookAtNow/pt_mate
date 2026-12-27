@@ -1140,6 +1140,17 @@ class _HomePageState extends State<HomePage> {
     // 检查应用更新（异步执行，不阻塞界面）
     if (widget.searchExecutor == null) {
       unawaited(_checkForUpdates());
+      if (mounted) {
+        unawaited(maybePromptCbgReauthorization(context));
+      }
+    }
+
+    if (activeSite.requiresReauthorization) {
+      setState(() {
+        _loading = false;
+        _hasMore = false;
+      });
+      return;
     }
 
     // 仅在站点支持种子搜索功能时执行默认搜索
@@ -1553,6 +1564,15 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         _loading = false;
         _error = null;
+      });
+      return;
+    }
+
+    if (requestSite.requiresReauthorization) {
+      setState(() {
+        _loading = false;
+        _hasMore = false;
+        _items.clear();
       });
       return;
     }
@@ -2453,7 +2473,7 @@ class _HomePageState extends State<HomePage> {
   }) {
     return Column(
       children: [
-        if (_currentSite != null)
+        if (_currentSite != null && !_currentSite!.requiresReauthorization)
           ClipRect(
             child: Align(
               alignment: Alignment.bottomCenter,
@@ -2464,6 +2484,20 @@ class _HomePageState extends State<HomePage> {
                   opacity: _headerProgress,
                   child: _buildHomeFilters(context, desktop: desktop),
                 ),
+              ),
+            ),
+          ),
+        if (_currentSite case final pending?
+            when pending.requiresReauthorization)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: PigeonNotice(
+              kind: NoticeKind.warning,
+              message: SiteConfig.cbgReauthorizationMessage,
+              detail: '原站点配置已保留。重新授权前暂不访问该站点。',
+              action: (
+                label: '立即配置',
+                onPressed: () => openCbgReauthorization(context, pending),
               ),
             ),
           ),
@@ -2529,6 +2563,8 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 )
+              : _currentSite!.requiresReauthorization
+              ? const Center(child: Text('重新授权后即可继续使用藏宝阁'))
               : Builder(
                   builder: (context) {
                     final filteredItems = _filteredItems;

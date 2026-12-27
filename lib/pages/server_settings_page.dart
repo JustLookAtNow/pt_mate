@@ -5,7 +5,9 @@ import '../widgets/pigeon_search_field.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -36,6 +38,87 @@ const bool _skipSiteConnectionValidationForSecureStorageTest =
     bool.fromEnvironment(
       'SKIP_SITE_CONNECTION_VALIDATION_FOR_SECURE_STORAGE_TEST',
     );
+
+bool _cbgReauthorizationPromptOpen = false;
+
+/// Show a one-time migration notice; the pending state itself remains visible
+/// until a newly entered token has been successfully validated.
+Future<void> maybePromptCbgReauthorization(
+  BuildContext context, {
+  List<SiteConfig>? sites,
+  VoidCallback? onSaved,
+}) async {
+  if (_cbgReauthorizationPromptOpen || !context.mounted) return;
+  _cbgReauthorizationPromptOpen = true;
+  try {
+    final configuredSites =
+        sites ?? await StorageService.instance.loadSiteConfigs();
+    final prefs = await SharedPreferences.getInstance();
+    final shown =
+        prefs.getStringList(StorageKeys.cbgReauthorizationNoticeIds)?.toSet() ??
+        <String>{};
+    final pending = configuredSites
+        .where(
+          (site) => site.requiresReauthorization && !shown.contains(site.id),
+        )
+        .toList();
+    if (pending.isEmpty ||
+        !context.mounted ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final configure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('藏宝阁接口已升级'),
+        content: const Text(
+          '已保留原站点和聚合搜索配置，但旧认证不能用于新版 API。'
+          '请在藏宝阁个人主页 → 安全设置 → API Token 获取新令牌。'
+          '重新授权前将暂停该站点的请求。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('稍后处理'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('立即配置'),
+          ),
+        ],
+      ),
+    );
+    await prefs.setStringList(StorageKeys.cbgReauthorizationNoticeIds, [
+      ...shown,
+      ...pending.map((site) => site.id),
+    ]);
+    if (configure == true && context.mounted) {
+      await openCbgReauthorization(context, pending.first, onSaved: onSaved);
+    }
+  } catch (_) {
+    // This UX must not interfere with startup or recovery of secure storage.
+    // The persistent pending state remains available in site settings.
+  } finally {
+    _cbgReauthorizationPromptOpen = false;
+  }
+}
+
+Future<void> openCbgReauthorization(
+  BuildContext context,
+  SiteConfig site, {
+  VoidCallback? onSaved,
+}) async {
+  final sites = await StorageService.instance.loadSiteConfigs();
+  final current = sites
+      .where((item) => item.id == site.id && item.requiresReauthorization)
+      .firstOrNull;
+  if (current == null || !context.mounted) return;
+  await Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => SiteEditPage(site: current, onSaved: onSaved),
+    ),
+  );
+}
 
 class ServerSettingsPage extends StatefulWidget {
   const ServerSettingsPage({super.key});
@@ -251,6 +334,15 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       if (mounted) {
         setState(() => _loading = false);
         _scrollToActiveSite();
+        if (_sites.any((site) => site.requiresReauthorization)) {
+          unawaited(
+            maybePromptCbgReauthorization(
+              context,
+              sites: _sites,
+              onSaved: _loadSites,
+            ),
+          );
+        }
       }
     }
   }
@@ -1255,11 +1347,15 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
 
   Widget _buildSiteCard(SiteConfig site, bool active, {required bool table}) {
     final colors = Theme.of(context).colorScheme;
-    final health = _healthStatuses[site.id];
+    final health = site.requiresReauthorization
+        ? null
+        : _healthStatuses[site.id];
     final refreshing =
         _singleRefreshingSiteIds.contains(site.id) ||
         _batchRefreshingSiteIds.contains(site.id);
-    final status = _buildStatusChip(health, refreshing);
+    final status = site.requiresReauthorization
+        ? Text('待重新授权', style: TextStyle(color: colors.error, fontSize: 12))
+        : _buildStatusChip(health, refreshing);
     final stats = _buildSiteStats(health?.profile, table: table);
     final actions = Row(
       children: [
@@ -1281,7 +1377,11 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         color: colors.onSurface,
       ),
     );
-    final onTap = active ? null : () => _setActiveSite(site.id);
+    final onTap = site.requiresReauthorization
+        ? () => _editSite(site)
+        : active
+        ? null
+        : () => _setActiveSite(site.id);
     const gold = Color(0xFFFFD338);
     final identity = Row(
       children: [
@@ -1796,7 +1896,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
             _selectedSiteType?.usesCookieAuthentication == true) {
           await presets;
           if (mounted) await _openWebLogin();
-        } else {
+        } else if (widget.site?.requiresReauthorization != true) {
           await _checkCookieCloudUpdateOnOpen();
         }
       });
@@ -2050,10 +2150,14 @@ class _SiteEditPageState extends State<SiteEditPage> {
         features: _siteFeatures,
         cookie: template.siteType.usesCookieAuthentication
             ? _savedCookie
+            : widget.site?.requiresReauthorization == true
+            ? ''
             : null,
         templateId: templateId,
         siteColor: _siteColor?.toARGB32(),
-        operationIntervalMs: template.operationIntervalMs,
+        isActive: widget.site?.isActive ?? true,
+        operationIntervalMs:
+            widget.site?.operationIntervalMs ?? template.operationIntervalMs,
       );
     }
 
@@ -2078,7 +2182,11 @@ class _SiteEditPageState extends State<SiteEditPage> {
       features: _siteFeatures,
       cookie: _selectedSiteType?.usesCookieAuthentication == true
           ? _savedCookie
+          : widget.site?.requiresReauthorization == true
+          ? ''
           : null,
+      isActive: widget.site?.isActive ?? true,
+      operationIntervalMs: widget.site?.operationIntervalMs ?? 500,
       templateId: templateId,
       siteColor: _siteColor?.toARGB32(),
     );
@@ -2205,7 +2313,8 @@ class _SiteEditPageState extends State<SiteEditPage> {
       final site = _composeCurrentSite();
       final adapter = await ApiService.instance.createTemporaryAdapter(site);
       final shouldFetchMemberProfile =
-          _siteFeatures.supportMemberProfile &&
+          (_siteFeatures.supportMemberProfile ||
+              widget.site?.requiresReauthorization == true) &&
           !(kDebugMode && _skipSiteConnectionValidationForSecureStorageTest);
       if (shouldFetchMemberProfile) {
         // 支持用户资料接口：获取并展示用户信息
@@ -2336,12 +2445,21 @@ class _SiteEditPageState extends State<SiteEditPage> {
     });
 
     try {
-      await ApiService.instance.setActiveSite(site);
+      final reauthorizing = widget.site?.requiresReauthorization == true;
+      // Verify the newly entered token without replacing the current session
+      // until the configuration is successfully saved.
+      final reauthAdapter = reauthorizing
+          ? await ApiService.instance.createTemporaryAdapter(site)
+          : null;
+      if (!reauthorizing) await ApiService.instance.setActiveSite(site);
 
       final SiteConfig finalSite;
-      if (_siteFeatures.supportMemberProfile) {
-        // 用户资料功能开启时，验证连接并获取用户信息
-        final profile = await ApiService.instance.fetchMemberProfile();
+      if (_siteFeatures.supportMemberProfile || reauthorizing) {
+        // Reauthorization must validate the new token even if the user has
+        // disabled profile display.
+        final profile = reauthAdapter != null
+            ? await reauthAdapter.fetchMemberProfile()
+            : await ApiService.instance.fetchMemberProfile();
 
         // 创建包含userId、passKey和authKey的最终站点配置
         // 优先使用用户填写的passKey，如果没有填写则使用从fetchMemberProfile获取的
@@ -2363,6 +2481,24 @@ class _SiteEditPageState extends State<SiteEditPage> {
       }
 
       if (widget.site != null) {
+        if (reauthorizing) {
+          // Remove only this site's old protocol parameters before enabling
+          // it again. Retain each aggregate group's membership and order.
+          final storage = StorageService.instance;
+          final settings = await storage.loadAggregateSearchSettings();
+          await storage.saveAggregateSearchSettings(
+            settings.withoutSiteParameters(finalSite.id),
+          );
+          final verified = await storage.loadAggregateSearchSettings();
+          if (verified.searchConfigs.any(
+            (config) => config.enabledSites.any(
+              (item) =>
+                  item.id == finalSite.id && item.additionalParams != null,
+            ),
+          )) {
+            throw StateError('旧藏宝阁的聚合筛选配置清理失败，请重试');
+          }
+        }
         await StorageService.instance.updateSiteConfig(finalSite);
 
         // 仅在分类搜索功能开启时，同步更新聚合搜索配置，移除已删除的分类
@@ -2662,6 +2798,14 @@ class _SiteEditPageState extends State<SiteEditPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.site?.requiresReauthorization == true) ...[
+          const PigeonNotice(
+            kind: NoticeKind.warning,
+            message: SiteConfig.cbgReauthorizationMessage,
+            detail: SiteConfig.cbgApiKeyHint,
+          ),
+          const SizedBox(height: 12),
+        ],
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
@@ -2677,11 +2821,12 @@ class _SiteEditPageState extends State<SiteEditPage> {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
-                    IconButton(
-                      tooltip: '选择站点',
-                      onPressed: () => setState(() => _showPresetList = true),
-                      icon: const Icon(Icons.swap_horiz),
-                    ),
+                    if (widget.site?.requiresReauthorization != true)
+                      IconButton(
+                        tooltip: '选择站点',
+                        onPressed: () => setState(() => _showPresetList = true),
+                        icon: const Icon(Icons.swap_horiz),
+                      ),
                   ],
                 ),
                 const Text('网站类型'), const SizedBox(height: 6),
@@ -2708,7 +2853,9 @@ class _SiteEditPageState extends State<SiteEditPage> {
                     }
                     return null;
                   },
-                  onChanged: !_isCustomSite
+                  onChanged:
+                      !_isCustomSite ||
+                          widget.site?.requiresReauthorization == true
                       ? null
                       : (value) {
                           if (value != null) {
@@ -2791,6 +2938,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
                   // 自定义站点：显示文本输入框
                   TextFormField(
                     controller: _baseUrlController,
+                    readOnly: widget.site?.requiresReauthorization == true,
                     decoration: const InputDecoration(
                       hintText: '例如: https://api.m-team.cc/',
                     ),
@@ -2897,7 +3045,12 @@ class _SiteEditPageState extends State<SiteEditPage> {
 
                 // API Key输入或登录按钮（只有在用户做出选择时才显示）
                 if (_selectedSiteType?.usesCookieAuthentication != true) ...[
-                  Text(_selectedSiteType?.apiKeyLabel ?? 'API密钥'),
+                  Text(
+                    (_selectedTemplateUrl == SiteConfig.cbgApiUrl ||
+                            widget.site?.templateId == 'cbg')
+                        ? 'API Token'
+                        : _selectedSiteType?.apiKeyLabel ?? 'API密钥',
+                  ),
                   const SizedBox(height: 6),
                   TextFormField(
                     controller: _apiKeyController,
@@ -2910,7 +3063,11 @@ class _SiteEditPageState extends State<SiteEditPage> {
                           _showApiKey ? Icons.visibility_off : Icons.visibility,
                         ),
                       ),
-                      hintText: _selectedSiteType?.apiKeyHint ?? '请输入API密钥',
+                      hintText:
+                          (_selectedTemplateUrl == SiteConfig.cbgApiUrl ||
+                              widget.site?.templateId == 'cbg')
+                          ? SiteConfig.cbgApiKeyHint
+                          : _selectedSiteType?.apiKeyHint ?? '请输入API密钥',
                     ),
                     obscureText: !_showApiKey,
                     validator: (value) {

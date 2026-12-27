@@ -27,6 +27,11 @@ class MTeamAdapter extends SiteAdapter {
 
   @override
   Future<void> init(SiteConfig config) async {
+    if (config.requiresReauthorization) {
+      throw const SiteAuthenticationException(
+        message: SiteConfig.cbgReauthorizationMessage,
+      );
+    }
     final swTotal = Stopwatch()..start();
     _siteConfig = config;
 
@@ -299,7 +304,7 @@ class MTeamAdapter extends SiteAdapter {
       Map<String, dynamic> peerMap = {};
 
       // Query download history for all torrent IDs
-      if (rawList.isNotEmpty) {
+      if (_siteConfig.features.supportHistory && rawList.isNotEmpty) {
         try {
           final tids = rawList.map((e) => (e['id'] ?? '').toString()).toList();
           final historyData = await queryHistory(tids: tids);
