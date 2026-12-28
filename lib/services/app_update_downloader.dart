@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'android_install_permission_service.dart';
 import 'network/network_timeout_settings.dart';
 import 'update_service.dart';
+import 'windows_update_installer.dart';
 
 class AppUpdateProgress {
   final String message;
@@ -14,6 +15,7 @@ class AppUpdateProgress {
   final int? totalBytes;
   final bool isError;
   final bool isFinal;
+  final bool awaitingAuthorization;
 
   const AppUpdateProgress({
     required this.message,
@@ -22,6 +24,7 @@ class AppUpdateProgress {
     this.totalBytes,
     this.isError = false,
     this.isFinal = false,
+    this.awaitingAuthorization = false,
   });
 }
 
@@ -137,25 +140,33 @@ class AppUpdateDownloader {
     ),
   );
 
-  bool get supportsInAppUpdate =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get isWindows =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
-  Future<void> startAndroidUpdate({
+  bool supportsInAppUpdate(UpdateCheckResult result) =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          (isWindows && WindowsUpdateInstaller.supports(result)));
+
+  Future<void> startUpdate({
     required UpdateCheckResult updateResult,
     required ValueChanged<AppUpdateProgress> onProgress,
     AppUpdateCancelToken? cancelToken,
   }) async {
-    if (!supportsInAppUpdate) {
-      throw StateError('当前平台不支持应用内安装更新');
+    if (!supportsInAppUpdate(updateResult)) {
+      throw StateError('当前版本不支持应用内安装更新');
     }
     cancelToken?.throwIfCanceled();
-
-    final directApkUrl = _resolveAndroidApkUrl(updateResult);
-    if (directApkUrl == null) {
+    final windowsFile = isWindows
+        ? await WindowsUpdateInstaller.packageFile(updateResult)
+        : null;
+    final directUrl = windowsFile != null
+        ? updateResult.windowsDownloadUrl
+        : _resolveAndroidApkUrl(updateResult);
+    if (directUrl == null) {
       throw StateError('未找到可用的 Android APK 下载地址');
     }
-
-    final candidates = _buildCandidateUrls(directApkUrl);
+    final candidates = _buildCandidateUrls(directUrl);
     onProgress(const AppUpdateProgress(message: '正在测速下载源...'));
     final ranked = await _rankCandidates(candidates, cancelToken: cancelToken);
     cancelToken?.throwIfCanceled();
@@ -182,13 +193,26 @@ class AppUpdateDownloader {
         ),
       );
       try {
-        await _downloadApk(
+        await _downloadPackage(
           url: candidate.url,
-          version: updateResult.latestVersion,
+          path:
+              windowsFile?.path ??
+              await AndroidInstallPermissionService.instance.getUpdateApkPath(
+                apkFilename(updateResult.latestVersion),
+              ),
           totalBytes: candidate.contentLength,
           onProgress: onProgress,
           cancelToken: cancelToken,
         );
+        if (windowsFile != null) {
+          onProgress(
+            const AppUpdateProgress(message: '正在校验安装包...', progress: 1),
+          );
+          await WindowsUpdateInstaller.verify(
+            windowsFile,
+            updateResult.windowsSha256!,
+          );
+        }
       } on AppUpdateCanceledException {
         rethrow;
       } catch (e) {
@@ -196,6 +220,17 @@ class AppUpdateDownloader {
         continue;
       }
       cancelToken?.throwIfCanceled();
+      if (windowsFile != null) {
+        onProgress(
+          const AppUpdateProgress(
+            message: '请确认系统授权，安装完成后 PT Mate 将自动重新打开。',
+            progress: 1,
+            awaitingAuthorization: true,
+          ),
+        );
+        await WindowsUpdateInstaller.install(windowsFile);
+        return;
+      }
       final opened = await AndroidInstallPermissionService.instance
           .completeUpdateDownload(apkFilename(updateResult.latestVersion));
       onProgress(
@@ -442,16 +477,13 @@ class AppUpdateDownloader {
     return int.tryParse(header);
   }
 
-  Future<void> _downloadApk({
+  Future<void> _downloadPackage({
     required String url,
-    required String? version,
+    required String path,
     required int? totalBytes,
     required ValueChanged<AppUpdateProgress> onProgress,
     AppUpdateCancelToken? cancelToken,
   }) async {
-    final installer = AndroidInstallPermissionService.instance;
-    final filename = apkFilename(version);
-    final path = await installer.getUpdateApkPath(filename);
     final dio = NetworkTimeoutSettings.instance.createDio(
       BaseOptions(headers: const {'Accept-Encoding': 'identity'}),
     );

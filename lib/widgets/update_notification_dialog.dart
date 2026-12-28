@@ -72,6 +72,9 @@ class _UpdateNotificationDialogState extends State<UpdateNotificationDialog> {
     final progressMessage = flowState.message;
     final downloadProgress = flowState.progress;
 
+    final windowsFailed =
+        AppUpdateDownloader.instance.isWindows &&
+        flowState.status == AppUpdateFlowStatus.failed;
     return AlertDialog(
       title: Row(
         children: [
@@ -168,12 +171,14 @@ class _UpdateNotificationDialogState extends State<UpdateNotificationDialog> {
             ]
           : [
               TextButton(
-                onPressed: _onNeverRemindPressed,
+                onPressed: windowsFailed
+                    ? _manualDownload
+                    : _onNeverRemindPressed,
                 style: TextButton.styleFrom(
                   backgroundColor: Theme.of(context).colorScheme.error,
                   foregroundColor: Theme.of(context).colorScheme.onError,
                 ),
-                child: const Text('永不提醒'),
+                child: Text(windowsFailed ? '手动下载' : '永不提醒'),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -191,7 +196,7 @@ class _UpdateNotificationDialogState extends State<UpdateNotificationDialog> {
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: _onPrimaryPressed,
-                    child: const Text('立即更新'),
+                    child: Text(windowsFailed ? '重试' : '立即更新'),
                   ),
                 ],
               ),
@@ -206,35 +211,37 @@ class _UpdateNotificationDialogState extends State<UpdateNotificationDialog> {
   }
 
   Future<void> _onPrimaryPressed() async {
-    if (AppUpdateDownloader.instance.supportsInAppUpdate) {
-      await _startAndroidInAppUpdate();
+    final downloader = AppUpdateDownloader.instance;
+    if (!downloader.supportsInAppUpdate(widget.updateResult)) {
+      await _manualDownload();
       return;
     }
 
-    Navigator.of(context).pop();
-    await _openDownloadUrl(context);
-  }
-
-  Future<void> _startAndroidInAppUpdate() async {
-    final permissionGranted = await AndroidInstallPermissionService.instance
-        .isInstallPermissionGranted();
-    if (!permissionGranted) {
-      final opened = await AndroidInstallPermissionService.instance
-          .openInstallPermissionSettings();
-      if (!mounted) return;
-      NotificationHelper.showInfo(
-        context,
-        opened
-            ? '请先在系统页面允许本应用安装未知应用，然后返回重新点击“立即更新”'
-            : '无法打开系统安装授权页面，请手动在系统设置中允许本应用安装未知应用',
-        duration: const Duration(seconds: 3),
-      );
-      return;
+    if (!downloader.isWindows) {
+      final permissionGranted = await AndroidInstallPermissionService.instance
+          .isInstallPermissionGranted();
+      if (!permissionGranted) {
+        final opened = await AndroidInstallPermissionService.instance
+            .openInstallPermissionSettings();
+        if (!mounted) return;
+        NotificationHelper.showInfo(
+          context,
+          opened
+              ? '请先在系统页面允许本应用安装未知应用，然后返回重新点击“立即更新”'
+              : '无法打开系统安装授权页面，请手动在系统设置中允许本应用安装未知应用',
+          duration: const Duration(seconds: 3),
+        );
+        return;
+      }
     }
-
     _handledTerminalState = false;
     _shownFailure = false;
     unawaited(_flowController.start(widget.updateResult));
+  }
+
+  Future<void> _manualDownload() async {
+    Navigator.of(context).pop();
+    await _openDownloadUrl(context);
   }
 
   void _onCancelPressed() {

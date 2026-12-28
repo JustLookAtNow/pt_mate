@@ -221,6 +221,9 @@
                   <div v-if="v.android_download_url" style="margin-top:4px;">
                     <a :href="v.android_download_url" target="_blank">{{v.android_download_url}}</a>
                   </div>
+                  <div v-if="v.windows_download_url" style="margin-top:4px;">
+                    <a :href="v.windows_download_url" target="_blank">{{v.windows_download_url}}</a>
+                  </div>
                 </td>
                 <td>{{formatDate(v.created_at)}}</td>
                 <td>
@@ -259,6 +262,14 @@
         <div class="form-group">
           <label>Android APK 直链</label>
           <input v-model="editingVersion.android_download_url" type="text" />
+        </div>
+        <div class="form-group">
+          <label>Windows 安装包直链</label>
+          <input v-model="editingVersion.windows_download_url" type="text" />
+        </div>
+        <div class="form-group">
+          <label>Windows SHA-256</label>
+          <input v-model="editingVersion.windows_sha256" type="text" />
         </div>
         <div class="form-group" style="display:flex; gap:16px;">
           <label><input type="checkbox" v-model="editingVersion.is_latest" /> 设为最新</label>

@@ -193,6 +193,8 @@ class UpdateCheckResult {
   final String? releaseNotes;
   final String? downloadUrl;
   final String? androidDownloadUrl;
+  final String? windowsSha256;
+  final String? windowsDownloadUrl;
   final bool isPreRelease;
 
   UpdateCheckResult({
@@ -201,6 +203,8 @@ class UpdateCheckResult {
     this.releaseNotes,
     this.downloadUrl,
     this.androidDownloadUrl,
+    this.windowsSha256,
+    this.windowsDownloadUrl,
     this.isPreRelease = false,
   });
 
@@ -212,6 +216,8 @@ class UpdateCheckResult {
       releaseNotes: json['release_notes'],
       downloadUrl: json['download_url'],
       androidDownloadUrl: json['android_download_url'],
+      windowsSha256: json['windows_sha256'],
+      windowsDownloadUrl: json['windows_download_url'],
       isPreRelease: _isPreReleaseVersion(latest),
     );
   }
@@ -223,6 +229,8 @@ class UpdateCheckResult {
       'release_notes': releaseNotes,
       'download_url': downloadUrl,
       'android_download_url': androidDownloadUrl,
+      'windows_sha256': windowsSha256,
+      'windows_download_url': windowsDownloadUrl,
       'is_pre_release': isPreRelease,
     };
   }

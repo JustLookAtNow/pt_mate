@@ -4,6 +4,7 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 
+#include <flutter/method_channel.h>
 #include <memory>
 
 #include "win32_window.h"
@@ -23,6 +24,8 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> update_result_;
+
   // The project to run.
   flutter::DartProject project_;
 

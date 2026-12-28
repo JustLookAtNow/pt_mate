@@ -25,7 +25,7 @@ void main() {
         notificationService: _FakeNotificationService(),
         clearDownloadedApks: () async => 0,
         tryInstallDownloadedApk: (_) async => false,
-        startAndroidUpdate:
+        startUpdate:
             ({
               required UpdateCheckResult updateResult,
               required ValueChanged<AppUpdateProgress> onProgress,
@@ -65,7 +65,7 @@ void main() {
         return true;
       },
       clearDownloadedApks: () async => ++clearCount,
-      startAndroidUpdate:
+      startUpdate:
           ({required updateResult, required onProgress, cancelToken}) async {
             downloadCount++;
           },
@@ -93,7 +93,7 @@ void main() {
         calls.add('clear');
         return 0;
       },
-      startAndroidUpdate:
+      startUpdate:
           ({required updateResult, required onProgress, cancelToken}) async {
             calls.add('download');
           },
@@ -116,7 +116,7 @@ void main() {
           return true;
         },
         clearDownloadedApks: () async => ++clears,
-        startAndroidUpdate:
+        startUpdate:
             ({required updateResult, required onProgress, cancelToken}) async {
               fail('A completed APK must not be downloaded again');
             },
@@ -139,7 +139,7 @@ void main() {
       notificationService: _FakeNotificationService(),
       clearDownloadedApks: () async => 0,
       tryInstallDownloadedApk: (_) async => false,
-      startAndroidUpdate:
+      startUpdate:
           ({
             required UpdateCheckResult updateResult,
             required ValueChanged<AppUpdateProgress> onProgress,
@@ -172,7 +172,7 @@ void main() {
       notificationService: notificationService,
       clearDownloadedApks: () async => 0,
       tryInstallDownloadedApk: (_) async => false,
-      startAndroidUpdate:
+      startUpdate:
           ({
             required UpdateCheckResult updateResult,
             required ValueChanged<AppUpdateProgress> onProgress,
@@ -203,7 +203,7 @@ void main() {
       notificationService: _FakeNotificationService(),
       clearDownloadedApks: () async => 0,
       tryInstallDownloadedApk: (_) async => false,
-      startAndroidUpdate:
+      startUpdate:
           ({
             required UpdateCheckResult updateResult,
             required ValueChanged<AppUpdateProgress> onProgress,
@@ -233,7 +233,7 @@ void main() {
       notificationService: _ThrowingNotificationService(),
       clearDownloadedApks: () async => 0,
       tryInstallDownloadedApk: (_) async => false,
-      startAndroidUpdate:
+      startUpdate:
           ({
             required UpdateCheckResult updateResult,
             required ValueChanged<AppUpdateProgress> onProgress,

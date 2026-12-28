@@ -12,6 +12,7 @@ enum AppUpdateFlowStatus {
   preparing,
   probing,
   downloading,
+  authorizing,
   installing,
   canceled,
   failed,
@@ -40,12 +41,13 @@ class AppUpdateFlowState {
   bool get isRunning =>
       status == AppUpdateFlowStatus.preparing ||
       status == AppUpdateFlowStatus.probing ||
-      status == AppUpdateFlowStatus.downloading;
+      status == AppUpdateFlowStatus.downloading ||
+      status == AppUpdateFlowStatus.authorizing;
 
-  bool get canCancel => isRunning;
+  bool get canCancel => isRunning && status != AppUpdateFlowStatus.authorizing;
 }
 
-typedef StartAndroidUpdate = Future<void> Function({
+typedef StartAppUpdate = Future<void> Function({
   required UpdateCheckResult updateResult,
   required ValueChanged<AppUpdateProgress> onProgress,
   AppUpdateCancelToken? cancelToken,
@@ -53,13 +55,11 @@ typedef StartAndroidUpdate = Future<void> Function({
 
 class AppUpdateFlowController extends ChangeNotifier {
   AppUpdateFlowController({
-    StartAndroidUpdate? startAndroidUpdate,
+    StartAppUpdate? startUpdate,
     Future<int> Function()? clearDownloadedApks,
     Future<bool> Function(String filename)? tryInstallDownloadedApk,
     AppUpdateNotificationService? notificationService,
-  }) : _startAndroidUpdate =
-           startAndroidUpdate ??
-           AppUpdateDownloader.instance.startAndroidUpdate,
+  }) : _startUpdate = startUpdate ?? AppUpdateDownloader.instance.startUpdate,
        _tryInstallDownloadedApk =
            tryInstallDownloadedApk ??
            AndroidInstallPermissionService.instance.tryInstallDownloadedApk,
@@ -71,7 +71,7 @@ class AppUpdateFlowController extends ChangeNotifier {
 
   static final AppUpdateFlowController instance = AppUpdateFlowController();
 
-  final StartAndroidUpdate _startAndroidUpdate;
+  final StartAppUpdate _startUpdate;
   final Future<bool> Function(String filename) _tryInstallDownloadedApk;
   final Future<int> Function() _clearDownloadedApks;
   final AppUpdateNotificationService _notificationService;
@@ -94,9 +94,11 @@ class AppUpdateFlowController extends ChangeNotifier {
 
     _setState(
       runId,
-      const AppUpdateFlowState(
+      AppUpdateFlowState(
         status: AppUpdateFlowStatus.preparing,
-        message: '正在清理旧安装包...',
+        message: AppUpdateDownloader.instance.isWindows
+            ? '正在准备更新...'
+            : '正在清理旧安装包...',
       ),
     );
     await _runNotification(
@@ -107,24 +109,28 @@ class AppUpdateFlowController extends ChangeNotifier {
     );
 
     try {
-      final reused = await _tryInstallDownloadedApk(
-        AppUpdateDownloader.apkFilename(updateResult.latestVersion),
-      );
-      cancelToken.throwIfCanceled();
-      if (reused) {
-        const message = '更新包已下载，已请求打开安装界面';
-        _setState(
-          runId,
-          const AppUpdateFlowState(
-            status: AppUpdateFlowStatus.installing,
-            message: message,
-            progress: 1,
-          ),
+      if (!AppUpdateDownloader.instance.isWindows) {
+        final reused = await _tryInstallDownloadedApk(
+          AppUpdateDownloader.apkFilename(updateResult.latestVersion),
         );
-        _notifyInBackground(() => _notificationService.showInstalling(message));
-        return;
+        cancelToken.throwIfCanceled();
+        if (reused) {
+          const message = '更新包已下载，已请求打开安装界面';
+          _setState(
+            runId,
+            const AppUpdateFlowState(
+              status: AppUpdateFlowStatus.installing,
+              message: message,
+              progress: 1,
+            ),
+          );
+          _notifyInBackground(
+            () => _notificationService.showInstalling(message),
+          );
+          return;
+        }
+        await _clearDownloadedApks();
       }
-      await _clearDownloadedApks();
       cancelToken.throwIfCanceled();
 
       _setState(
@@ -138,7 +144,7 @@ class AppUpdateFlowController extends ChangeNotifier {
         () => _notificationService.showPreparing('正在测速下载源...'),
       );
 
-      await _startAndroidUpdate(
+      await _startUpdate(
         updateResult: updateResult,
         cancelToken: cancelToken,
         onProgress: (progress) {
@@ -231,6 +237,7 @@ class AppUpdateFlowController extends ChangeNotifier {
   }
 
   AppUpdateFlowStatus _statusForProgress(AppUpdateProgress progress) {
+    if (progress.awaitingAuthorization) return AppUpdateFlowStatus.authorizing;
     if (progress.isFinal) {
       return AppUpdateFlowStatus.installing;
     }
@@ -273,6 +280,7 @@ class AppUpdateFlowController extends ChangeNotifier {
   }
 
   Future<void> _runNotification(Future<void> Function() action) async {
+    if (AppUpdateDownloader.instance.isWindows) return;
     try {
       await action();
     } catch (_) {

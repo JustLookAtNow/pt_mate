@@ -65,6 +65,8 @@ func (s *VersionService) UpdateVersion(c *gin.Context) {
 				ReleaseNotes:       req.ReleaseNotes,
 				DownloadURL:        req.DownloadURL,
 				AndroidDownloadURL: req.AndroidDownloadURL,
+				WindowsDownloadURL: optionalStringValue(req.WindowsDownloadURL),
+				WindowsSHA256:      optionalStringValue(req.WindowsSHA256),
 				IsLatest:           true,
 				IsBeta:             isBeta,
 				CreatedAt:          nowUTC(),
@@ -78,6 +80,13 @@ func (s *VersionService) UpdateVersion(c *gin.Context) {
 			existing.ReleaseNotes = req.ReleaseNotes
 			existing.DownloadURL = req.DownloadURL
 			existing.AndroidDownloadURL = req.AndroidDownloadURL
+			// Preserve existing Windows metadata when older publishers omit it.
+			if req.WindowsDownloadURL != nil {
+				existing.WindowsDownloadURL = *req.WindowsDownloadURL
+			}
+			if req.WindowsSHA256 != nil {
+				existing.WindowsSHA256 = *req.WindowsSHA256
+			}
 			existing.IsLatest = true
 			existing.IsBeta = isBeta
 			existing.UpdatedAt = nowUTC()
@@ -97,6 +106,13 @@ func (s *VersionService) UpdateVersion(c *gin.Context) {
 func inferBeta(version string) bool {
 	v := strings.ToLower(version)
 	return strings.Contains(v, "-") || strings.Contains(v, "alpha") || strings.Contains(v, "beta") || strings.Contains(v, "rc") || strings.Contains(v, "preview") || strings.Contains(v, "pre")
+}
+
+func optionalStringValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
 }
 
 func (s *VersionService) AdminListVersions(c *gin.Context) {
@@ -146,6 +162,12 @@ func (s *VersionService) AdminUpdateVersion(c *gin.Context) {
 		}
 		if req.AndroidDownloadURL != nil {
 			v.AndroidDownloadURL = *req.AndroidDownloadURL
+		}
+		if req.WindowsDownloadURL != nil {
+			v.WindowsDownloadURL = *req.WindowsDownloadURL
+		}
+		if req.WindowsSHA256 != nil {
+			v.WindowsSHA256 = *req.WindowsSHA256
 		}
 		if req.IsBeta != nil {
 			v.IsBeta = *req.IsBeta

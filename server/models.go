@@ -17,14 +17,18 @@ type CheckUpdateResponse struct {
 	ReleaseNotes       string `json:"release_notes,omitempty"`
 	DownloadURL        string `json:"download_url,omitempty"`
 	AndroidDownloadURL string `json:"android_download_url,omitempty"`
+	WindowsDownloadURL string `json:"windows_download_url,omitempty"`
+	WindowsSHA256      string `json:"windows_sha256,omitempty"`
 }
 
 // VersionUpdateRequest represents the request from GitHub Actions
 type VersionUpdateRequest struct {
-	Version            string `json:"version" binding:"required"`
-	ReleaseNotes       string `json:"release_notes"`
-	DownloadURL        string `json:"download_url"`
-	AndroidDownloadURL string `json:"android_download_url"`
+	Version            string  `json:"version" binding:"required"`
+	ReleaseNotes       string  `json:"release_notes"`
+	DownloadURL        string  `json:"download_url"`
+	AndroidDownloadURL string  `json:"android_download_url"`
+	WindowsDownloadURL *string `json:"windows_download_url"`
+	WindowsSHA256      *string `json:"windows_sha256"`
 }
 
 // AppVersion represents a version record in database
@@ -34,6 +38,8 @@ type AppVersion struct {
 	ReleaseNotes       string    `json:"release_notes"`
 	DownloadURL        string    `json:"download_url" gorm:"size:500"`
 	AndroidDownloadURL string    `json:"android_download_url" gorm:"size:500"`
+	WindowsDownloadURL string    `json:"windows_download_url" gorm:"size:500"`
+	WindowsSHA256      string    `json:"windows_sha256" gorm:"size:64"`
 	IsLatest           bool      `json:"is_latest" gorm:"index"`
 	IsBeta             bool      `json:"is_beta" gorm:"index"`
 	IsPublished        bool      `json:"is_published" gorm:"index;default:true"`
@@ -46,6 +52,8 @@ type AdminUpdateVersionRequest struct {
 	ReleaseNotes       *string `json:"release_notes"`
 	DownloadURL        *string `json:"download_url"`
 	AndroidDownloadURL *string `json:"android_download_url"`
+	WindowsDownloadURL *string `json:"windows_download_url"`
+	WindowsSHA256      *string `json:"windows_sha256"`
 	IsLatest           *bool   `json:"is_latest"`
 	IsBeta             *bool   `json:"is_beta"`
 	IsPublished        *bool   `json:"is_published"`

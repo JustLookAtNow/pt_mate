@@ -35,3 +35,44 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser skipifnotsilent; Check: IsOta
+
+[Code]
+function IsOta: Boolean;
+begin
+  Result := ExpandConstant('{param:OTA|0}') = '1';
+end;
+
+function OpenReadyEvent(Access: Cardinal; Inherit: Boolean; Name: String): THandle;
+  external 'OpenEventW@kernel32.dll stdcall';
+function OpenAppProcess(Access: Cardinal; Inherit: Boolean; PID: Cardinal): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function SignalReady(Event: THandle): Boolean;
+  external 'SetEvent@kernel32.dll stdcall';
+function WaitForApp(Process: THandle; Timeout: Cardinal): Cardinal;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function ReleaseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  PID: String;
+  Ready, AppProcess: THandle;
+begin
+  Result := '';
+  if not IsOta then Exit;
+  PID := ExpandConstant('{param:OTAPID|0}');
+  { Signal only after elevation. Wait for the old executable to be released. }
+  Ready := OpenReadyEvent($0002, False, 'Local\PTMateUpdate-' + PID);
+  if Ready = 0 then Exit;  { The user already closed the application. }
+  AppProcess := OpenAppProcess($00100000, False, StrToIntDef(PID, 0));
+  try
+    if (AppProcess = 0) or not SignalReady(Ready) then
+      Result := 'Could not notify PT Mate. Please close it and retry.'
+    else if WaitForApp(AppProcess, 15000) <> 0 then
+      Result := 'Please close PT Mate and retry.';
+  finally
+    if AppProcess <> 0 then ReleaseHandle(AppProcess);
+    ReleaseHandle(Ready);
+  end;
+end;
