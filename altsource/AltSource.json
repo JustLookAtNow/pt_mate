@@ -15,21 +15,28 @@
       "bundleIdentifier": "com.github.justlookatnow.ptmate",
       "developerName": "JustLookAtNow",
       "subtitle": "PT private tracker companion",
-      "version": "3.0.1",
-      "versionDate": "2026-12-22T14:41:09Z",
-      "versionDescription": "Changes in this release\nrelease: 3.0.1\n\n✨新增功能\n- 封面预览支持完整显示种子长标题，标题悬浮在底部，横版封面也能居中显示。\n\n🐛修复问题\n- 修复从详情页返回列表时封面短暂消失的问题。\n- 提高夜间模式下种子文字的对比度，让标题更易读。\n\n\nSecure-storage rollout\n\n- Phase: `phase1`\n- `ENABLE_SECURE_STORAGE_TRANSACTIONS`: `false`\n- Android versionCode: `200`\n- Source commit: `4f0f382d38239c3c92e4e4c2c4426bc454277046`\n\n📱 Android APK Downloads\n\n- **ARM64 APK** (arm64-v8a): For modern 64-bit devices\n\n💻 Desktop Downloads\n\n- **Windows x64**: Windows installer for 64-bit systems\n- **Linux x64**: Linux AppImage for 64-bit systems (portable, no installation required)\n- **macOS x64**: macOS DMG image for 64-bit systems\n- **macOS x64 (app)**: Zipped .app file for manual installation or use on systems where DMG is not preferred\n\n🍎 iOS Downloads\n\n- **Unsigned IPA**: For sideloading with tools like AltStore, Sideloadly, etc.\n- **Xcode Archive**: For developers to re-sign and distribute",
-      "downloadURL": "https://github.com/JustLookAtNow/pt_mate/releases/download/v3.0.1/pt_mate-3.0.1-unsigned.ipa",
+      "version": "3.1.0",
+      "versionDate": "2026-12-28T11:43:31Z",
+      "versionDescription": "Changes in this release\nrelease: 3.1.0\n\n🎉 Highlights\n\n- **Windows 应用内更新**：支持在应用内直接下载、安装新版本并自动重启，告别手动下载安装包。旧版用户需手动安装本次更新，后续即可使用应用内更新。\n\n✨ 新增功能\n\n- 首页和种子详情页新增悬浮操作按钮，随滚动方向自动显示或隐藏，浏览时更加清爽。\n\n🐛 修复问题\n\n- 修复藏宝阁旧版站点配置无法正常使用的问题，自动迁移至新版 API，保留原有站点偏好设置。迁移后需重新授权。\n\n🔧 性能优化\n\n- 优化封面画廊加载体验，复用列表中已加载的图片，减少重复请求，让图片预览更加流畅。\n\n\nSecure-storage rollout\n\n- Phase: `phase1`\n- `ENABLE_SECURE_STORAGE_TRANSACTIONS`: `false`\n- Android versionCode: `201`\n- Source commit: `aa82fe65dbe11e3226c911a75e2951d5742b5bcb`\n\n📱 Android APK Downloads\n\n- **ARM64 APK** (arm64-v8a): For modern 64-bit devices\n\n💻 Desktop Downloads\n\n- **Windows x64**: Windows installer for 64-bit systems\n- **Linux x64**: Linux AppImage for 64-bit systems (portable, no installation required)\n- **macOS x64**: macOS DMG image for 64-bit systems\n- **macOS x64 (app)**: Zipped .app file for manual installation or use on systems where DMG is not preferred\n\n🍎 iOS Downloads\n\n- **Unsigned IPA**: For sideloading with tools like AltStore, Sideloadly, etc.\n- **Xcode Archive**: For developers to re-sign and distribute",
+      "downloadURL": "https://github.com/JustLookAtNow/pt_mate/releases/download/v3.1.0/pt_mate-3.1.0-unsigned.ipa",
       "localizedDescription": "PT Mate is a Flutter-based private tracker client for browsing, searching, and managing downloads across multiple PT sites.",
       "iconURL": "https://raw.githubusercontent.com/JustLookAtNow/pt_mate/refs/heads/master/mt.png",
       "tintColor": "1D4ED8",
       "category": "utilities",
-      "size": 15711420,
+      "size": 15738859,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/JustLookAtNow/pt_mate/refs/heads/master/screenshots/1.png",
         "https://raw.githubusercontent.com/JustLookAtNow/pt_mate/refs/heads/master/screenshots/2.png",
         "https://raw.githubusercontent.com/JustLookAtNow/pt_mate/refs/heads/master/screenshots/3.png"
       ],
       "versions": [
+        {
+          "version": "3.1.0",
+          "date": "2026-12-28T11:43:31Z",
+          "localizedDescription": "Changes in this release\nrelease: 3.1.0\n\n🎉 Highlights\n\n- **Windows 应用内更新**：支持在应用内直接下载、安装新版本并自动重启，告别手动下载安装包。旧版用户需手动安装本次更新，后续即可使用应用内更新。\n\n✨ 新增功能\n\n- 首页和种子详情页新增悬浮操作按钮，随滚动方向自动显示或隐藏，浏览时更加清爽。\n\n🐛 修复问题\n\n- 修复藏宝阁旧版站点配置无法正常使用的问题，自动迁移至新版 API，保留原有站点偏好设置。迁移后需重新授权。\n\n🔧 性能优化\n\n- 优化封面画廊加载体验，复用列表中已加载的图片，减少重复请求，让图片预览更加流畅。\n\n\nSecure-storage rollout\n\n- Phase: `phase1`\n- `ENABLE_SECURE_STORAGE_TRANSACTIONS`: `false`\n- Android versionCode: `201`\n- Source commit: `aa82fe65dbe11e3226c911a75e2951d5742b5bcb`\n\n📱 Android APK Downloads\n\n- **ARM64 APK** (arm64-v8a): For modern 64-bit devices\n\n💻 Desktop Downloads\n\n- **Windows x64**: Windows installer for 64-bit systems\n- **Linux x64**: Linux AppImage for 64-bit systems (portable, no installation required)\n- **macOS x64**: macOS DMG image for 64-bit systems\n- **macOS x64 (app)**: Zipped .app file for manual installation or use on systems where DMG is not preferred\n\n🍎 iOS Downloads\n\n- **Unsigned IPA**: For sideloading with tools like AltStore, Sideloadly, etc.\n- **Xcode Archive**: For developers to re-sign and distribute",
+          "downloadURL": "https://github.com/JustLookAtNow/pt_mate/releases/download/v3.1.0/pt_mate-3.1.0-unsigned.ipa",
+          "size": 15738859
+        },
         {
           "version": "3.0.1",
           "date": "2026-12-22T14:41:09Z",
@@ -197,13 +204,6 @@
           "localizedDescription": "Changes in this release\nrelease: 2.24.2\n\n🎉Highlights\n- 新增日志快照分享能力，问题反馈和排查流程更顺手。\n- 更新应用图标与启动页资源，整体视觉更统一。\n- 修复 Windows 发布构建问题，恢复 Windows 安装包发布。\n\n✨新增功能\n- 支持分享日志快照，便于导出关键信息并协助定位问题。\n\n🐛修复问题\n- 优化 Android 12+ 启动页资源适配，减少启动显示异常。\n- 提升 iOS 文件选择相关兼容性，适配新的部署目标要求。\n- 修复 Windows 安装包构建失败问题。\n\n\n📱 Android APK Downloads\n\n- **ARM64 APK** (arm64-v8a): For modern 64-bit devices\n\n💻 Desktop Downloads\n\n- **Windows x64**: Windows installer for 64-bit systems\n- **Linux x64**: Linux AppImage for 64-bit systems (portable, no installation required)\n- **macOS x64**: macOS DMG image for 64-bit systems\n- **macOS x64 (app)**: Zipped .app file for manual installation or use on systems where DMG is not preferred\n\n🍎 iOS Downloads\n\n- **Unsigned IPA**: For sideloading with tools like AltStore, Sideloadly, etc.\n- **Xcode Archive**: For developers to re-sign and distribute",
           "downloadURL": "https://github.com/JustLookAtNow/pt_mate/releases/download/v2.24.2/pt_mate-2.24.2-unsigned.ipa",
           "size": 13630533
-        },
-        {
-          "version": "2.23.2",
-          "date": "2026-05-12T06:03:24Z",
-          "localizedDescription": "Changes in this release\nrelease: 2.23.2\n\n✨新增功能\n- 优化种子列表项布局，提升不同屏幕尺寸下的信息展示和操作体验。\n- 新增站点健康状态自动刷新，站点状态变化可以更及时地反馈到应用中。\n\n🐛修复问题\n- 修复 qBittorrent 鉴权 Cookie 适配问题，支持适配 `5.2.0` 版本，提升相关连接与登录场景的稳定性。\n\n\n📱 Android APK Downloads\n\n- **ARM64 APK** (arm64-v8a): For modern 64-bit devices\n\n💻 Desktop Downloads\n\n- **Windows x64**: Windows installer for 64-bit systems\n- **Linux x64**: Linux AppImage for 64-bit systems (portable, no installation required)\n- **macOS x64**: macOS DMG image for 64-bit systems\n- **macOS x64 (app)**: Zipped .app file for manual installation or use on systems where DMG is not preferred\n\n🍎 iOS Downloads\n\n- **Unsigned IPA**: For sideloading with tools like AltStore, Sideloadly, etc.\n- **Xcode Archive**: For developers to re-sign and distribute",
-          "downloadURL": "https://github.com/JustLookAtNow/pt_mate/releases/download/v2.23.2/pt_mate-2.23.2-unsigned.ipa",
-          "size": 16099120
         }
       ],
       "appPermissions": {
@@ -215,14 +215,14 @@
   "news": [
     {
       "appID": "com.github.justlookatnow.ptmate",
-      "title": "3.0.1 - 22 Dec",
-      "identifier": "release-3.0.1",
+      "title": "3.1.0 - 28 Dec",
+      "identifier": "release-3.1.0",
       "caption": "Update for PT Mate now available!",
-      "date": "2026-12-22T14:41:09Z",
+      "date": "2026-12-28T11:43:31Z",
       "tintColor": "1D4ED8",
       "imageURL": "https://raw.githubusercontent.com/JustLookAtNow/pt_mate/refs/heads/master/screenshots/1.png",
       "notify": true,
-      "url": "https://github.com/JustLookAtNow/pt_mate/releases/tag/v3.0.1"
+      "url": "https://github.com/JustLookAtNow/pt_mate/releases/tag/v3.1.0"
     }
   ]
 }
