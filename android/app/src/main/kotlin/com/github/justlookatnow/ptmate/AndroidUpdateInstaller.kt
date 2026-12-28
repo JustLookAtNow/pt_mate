@@ -25,24 +25,16 @@ class AndroidUpdateInstaller(private val activity: Activity) {
     }
 
     @Suppress("DEPRECATION")
-    private fun isUsable(file: File): Boolean {
-        if (!file.isFile || file.length() == 0L) return false
-        val manager = activity.packageManager
-        val archive = manager.getPackageArchiveInfo(file.absolutePath, 0) ?: return false
-        if (archive.packageName != activity.packageName) return false
-        val installed = manager.getPackageInfo(activity.packageName, 0)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            archive.longVersionCode > installed.longVersionCode
-        } else {
-            archive.versionCode > installed.versionCode
+    private fun isUsable(file: File): Boolean =
+        matchesUpdatePackage(file, activity.packageName) { apk ->
+            activity.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)?.packageName
         }
-    }
 
     fun completeDownload(filename: String): Boolean {
         val file = apkFile(filename)
         val partial = File(file.absolutePath + ".part")
         check(partial.renameTo(file)) { "无法保存更新包" }
-        check(isUsable(file)) { "更新包无效或版本不高于当前版本" }
+        check(isUsable(file)) { "更新包无效或包名不匹配" }
         check(preferences.edit().putString("filename", filename).putBoolean("pending", true).commit()) {
             "无法保存待安装任务"
         }
@@ -93,4 +85,14 @@ class AndroidUpdateInstaller(private val activity: Activity) {
     fun clear() {
         preferences.edit().clear().commit()
     }
+}
+
+/** Only check the archive's identity; Android decides whether it can be installed. */
+internal fun matchesUpdatePackage(
+    file: File,
+    expectedPackageName: String,
+    readPackageName: (File) -> String?,
+): Boolean {
+    if (!file.isFile || file.length() == 0L) return false
+    return readPackageName(file) == expectedPackageName
 }
