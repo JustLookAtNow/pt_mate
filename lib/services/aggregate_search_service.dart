@@ -97,7 +97,9 @@ class AggregateSearchService {
     final allSites = await StorageService.instance.loadSiteConfigs(
       includeApiKeys: true,
     );
-    final activeSites = allSites.where((site) => site.isActive).toList();
+    final activeSites = allSites
+        .where((site) => site.isActive && !site.requiresReauthorization)
+        .toList();
     final allSiteIds = activeSites.map((site) => site.id).toList();
 
     // 获取启用的站点对象列表

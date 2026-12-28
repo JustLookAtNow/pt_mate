@@ -35,6 +35,24 @@ void main() {
     StorageService.instance.resetForTest();
   });
 
+  testWidgets('待授权的藏宝阁显示配置入口而不搜索', (tester) async {
+    final appState = _FakeAppState(
+      const SiteConfig(
+        id: 'cbg-old',
+        name: '藏宝阁',
+        baseUrl: SiteConfig.cbgApiUrl,
+        templateId: 'cbg',
+        requiresReauthorization: true,
+      ),
+    );
+    final search = _FakeHomeSearchExecutor();
+    await _pumpHome(tester, appState, search, expectInitialSearch: false);
+    expect(search.invocations, isEmpty);
+    expect(find.text(SiteConfig.cbgReauthorizationMessage), findsOneWidget);
+    expect(find.text('立即配置'), findsOneWidget);
+    expect(find.text('未找到相关种子'), findsNothing);
+  });
+
   testWidgets('320 宽首页分类为单行，彩色标签可换行并使用数字评分', (tester) async {
     const category = '超长电影分类与流媒体原盘中文字幕国际版本及每周精选合集';
     final appState = _FakeAppState(

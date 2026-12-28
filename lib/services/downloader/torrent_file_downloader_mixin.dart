@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 
 import '../../models/app_models.dart';
 import '../network/timeout_retry.dart';
+import '../api/api_exceptions.dart';
 
 /// 种子文件下载通用逻辑混入
 mixin TorrentFileDownloaderMixin {
@@ -18,6 +19,11 @@ mixin TorrentFileDownloaderMixin {
     String url, {
     SiteConfig? siteConfig,
   }) async {
+    if (siteConfig?.requiresReauthorization == true) {
+      throw const SiteAuthenticationException(
+        message: SiteConfig.cbgReauthorizationMessage,
+      );
+    }
     List<int> result;
     final isPigGo = siteConfig?.siteType == SiteType.piggo;
     final requestUrl = url.startsWith('##') ? url.substring(2) : url;

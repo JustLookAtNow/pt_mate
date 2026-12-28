@@ -22,6 +22,8 @@ class StorageKeys {
   // 多站点配置
   static const String siteConfigs = 'app.sites'; // 存储所有站点配置
   static const String activeSiteId = 'app.activeSiteId'; // 当前活跃站点ID
+  static const String cbgReauthorizationNoticeIds =
+      'app.cbgReauthorizationNoticeIds';
 
   // 兼容性：旧的单站点配置（用于迁移）
   static const String siteConfig = 'app.site';
@@ -3639,6 +3641,7 @@ class StorageService {
     if (str == null) return null;
     final json = jsonDecode(str) as Map<String, dynamic>;
     final base = SiteConfig.fromJson(json);
+    if (base.requiresReauthorization) return base;
 
     final apiKey = await _readSensitiveValue(
       key: StorageKeys.legacySiteApiKey,
@@ -3689,6 +3692,7 @@ class StorageService {
 
     if (isSecureStorageReady) {
       for (final config in configs) {
+        if (config.requiresReauthorization) continue;
         if (config.apiKey != null) {
           final key = StorageKeys.siteApiKey(config.id);
           mutations.add(
@@ -3739,6 +3743,7 @@ class StorageService {
     } else {
       // Linux 保留既有 keyring 不可用时的本地降级行为。
       for (final config in configs) {
+        if (config.requiresReauthorization) continue;
         if (config.apiKey != null) {
           await _saveSiteApiKeyWithoutTransaction(config.id, config.apiKey);
         }
@@ -3936,6 +3941,14 @@ class StorageService {
       final List<SiteConfig> configs = <SiteConfig>[];
       int idx = 0;
       for (final cfg in baseConfigs) {
+        if (cfg.requiresReauthorization) {
+          // The secure store is keyed by the stable site ID, not its
+          // protocol. Do not reattach old values after migration, including
+          // on Linux fallback. An explicit successful edit replaces them.
+          configs.add(cfg.copyWith(clearApiKey: true, clearCookie: true));
+          idx++;
+          continue;
+        }
         final swKey = Stopwatch()..start();
 
         String? cookie;
@@ -4038,6 +4051,10 @@ class StorageService {
       }
       final parsed = await SiteConfig.fromJsonAsync(raw);
       final base = parsed.config;
+      if (base.requiresReauthorization) {
+        result.add(base);
+        continue;
+      }
       final secureCookie = await _readSensitiveValue(
         key: StorageKeys.siteCookie(base.id),
         fallbackKey: StorageKeys.siteCookieFallback(base.id),
@@ -4193,6 +4210,7 @@ class StorageService {
     final configs = await _loadSiteConfigsUnlocked(includeApiKeys: false);
     try {
       final base = configs.firstWhere((c) => c.id == activeSiteId);
+      if (base.requiresReauthorization) return base;
       final apiKey = await _loadSiteApiKey(activeSiteId);
       final cookie = await _loadSiteCookie(activeSiteId);
       return base.copyWith(apiKey: apiKey, cookie: cookie);

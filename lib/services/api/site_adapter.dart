@@ -1,5 +1,6 @@
 import '../../models/app_models.dart';
 import 'mteam_adapter.dart';
+import 'api_exceptions.dart';
 import 'piggo_adapter.dart';
 import 'nexusphp_adapter.dart';
 import 'nexusphp_web_adapter.dart';
@@ -65,6 +66,11 @@ abstract class SiteAdapter {
 /// 站点适配器工厂
 class SiteAdapterFactory {
   static SiteAdapter createAdapter(SiteConfig config) {
+    if (config.requiresReauthorization) {
+      throw const SiteAuthenticationException(
+        message: SiteConfig.cbgReauthorizationMessage,
+      );
+    }
     switch (config.siteType) {
       case SiteType.mteam:
         return MTeamAdapter();

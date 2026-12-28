@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pt_mate/services/storage/storage_service.dart';
 import 'package:pt_mate/models/app_models.dart';
+import 'package:pt_mate/services/aggregate_search_service.dart';
+import 'package:pt_mate/services/site_health_refresh_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 
@@ -127,6 +129,100 @@ void main() {
     expect(loaded, hasLength(1));
     expect(loaded.single.templateId, 'mteam');
     expect(loaded.single.apiKey, 'api-value');
+  });
+
+  test('藏宝阁迁移不会从安全存储重新附加旧凭据', () async {
+    const legacy = SiteConfig(
+      id: 'legacy-cbg',
+      name: '我的藏宝阁',
+      baseUrl: 'https://cangbao.ge/',
+      siteType: SiteType.nexusphp,
+      templateId: 'cangbao',
+      isActive: false,
+    );
+    const other = SiteConfig(
+      id: 'other',
+      name: 'Other',
+      baseUrl: 'https://example.test/',
+      templateId: '-1',
+    );
+    SharedPreferences.setMockInitialValues({
+      StorageKeys.siteConfigs: jsonEncode([legacy.toJson(), other.toJson()]),
+      StorageKeys.activeSiteId: legacy.id,
+    });
+    service.resetForTest();
+    secureValues[StorageKeys.siteApiKey(legacy.id)] = 'old-api';
+    secureValues[StorageKeys.siteCookie(legacy.id)] = 'old-cookie';
+    secureValues[StorageKeys.siteApiKey(other.id)] = 'other-api';
+
+    final basic = (await service.loadSiteConfigs()).first;
+    expect(basic.requiresReauthorization, isTrue);
+    expect(basic.apiKey, isNull);
+    expect(basic.cookie, isNull);
+    final active = await service.getActiveSiteConfig();
+    expect(active!.requiresReauthorization, isTrue);
+    expect(active.apiKey, isNull);
+    expect(active.cookie, isNull);
+
+    final loaded = await service.loadSiteConfigs(includeApiKeys: true);
+    expect(loaded.first.baseUrl, SiteConfig.cbgApiUrl);
+    expect(loaded.first.apiKey, isNull);
+    expect(loaded.first.cookie, isNull);
+    expect(loaded.last.apiKey, 'other-api');
+    expect(loaded.first.id, legacy.id);
+    expect(loaded.first.isActive, isFalse);
+    final prefs = await SharedPreferences.getInstance();
+    final persisted =
+        (jsonDecode(prefs.getString(StorageKeys.siteConfigs)!) as List).first
+            as Map<String, dynamic>;
+    expect(persisted['requiresReauthorization'], isTrue);
+    expect(persisted['apiKey'], isNull);
+    expect(persisted['cookie'], isNull);
+
+    // A new process must still mask the retained old secure record.
+    service.resetForTest();
+    final pending = (await service.loadSiteConfigs(includeApiKeys: true)).first;
+    expect(pending.requiresReauthorization, isTrue);
+    expect(pending.apiKey, isNull);
+    expect(pending.cookie, isNull);
+
+    // The edit page only performs this replacement after profile validation.
+    await service.updateSiteConfig(
+      pending.copyWith(
+        requiresReauthorization: false,
+        apiKey: 'validated-new-api',
+        cookie: '',
+      ),
+    );
+    final reauthorized = await service.loadSiteConfigs(includeApiKeys: true);
+    expect(reauthorized.first.requiresReauthorization, isFalse);
+    expect(reauthorized.first.apiKey, 'validated-new-api');
+    expect(reauthorized.first.cookie ?? '', isEmpty);
+    expect(reauthorized.last.apiKey, 'other-api');
+    expect(await service.getActiveSiteId(), legacy.id);
+  });
+
+  test('待重新授权的站点不参与聚合搜索或实际健康请求', () async {
+    const pending = SiteConfig(
+      id: 'pending-cbg',
+      name: '藏宝阁',
+      baseUrl: SiteConfig.cbgApiUrl,
+      templateId: 'cbg',
+      requiresReauthorization: true,
+    );
+    await service.saveSiteConfigs([pending]);
+    final result = await AggregateSearchService.instance.performAggregateSearch(
+      keyword: 'test',
+      configId: 'all-sites',
+      onProgress: (_) {},
+    );
+    expect(result.totalSites, 0);
+    expect(result.items, isEmpty);
+    final status = await SiteHealthRefreshService.instance.checkSingleSite(
+      pending,
+    );
+    expect(status.ok, isFalse);
+    expect(status.message, SiteConfig.cbgReauthorizationMessage);
   });
 
   test(
