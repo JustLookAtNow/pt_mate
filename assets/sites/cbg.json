@@ -1,4 +1,8 @@
 {
+  "adapterOptions": {
+    "detailRequestEncoding": "json",
+    "imageBaseUrl": "https://api.cangbao.ge"
+  },
   "baseUrls": [
     "https://api.cangbao.ge"
   ],

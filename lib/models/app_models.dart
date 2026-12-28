@@ -1310,6 +1310,44 @@ class SiteConfig {
   String toString() => jsonEncode(toJson());
 }
 
+/// Supported request encodings for M-Team-compatible torrent detail APIs.
+enum MTeamDetailRequestEncoding { multipart, json }
+
+/// Optional protocol differences declared by a site template, not user data.
+class MTeamAdapterOptions {
+  final MTeamDetailRequestEncoding detailRequestEncoding;
+  final Uri? imageBaseUrl;
+
+  const MTeamAdapterOptions({
+    this.detailRequestEncoding = MTeamDetailRequestEncoding.multipart,
+    this.imageBaseUrl,
+  });
+
+  factory MTeamAdapterOptions.fromJson(Object? json) {
+    if (json is! Map) return const MTeamAdapterOptions();
+    final rawBase = json['imageBaseUrl'];
+    final uri = rawBase is String ? Uri.tryParse(rawBase.trim()) : null;
+    final validBase =
+        uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty &&
+        !uri.hasQuery &&
+        !uri.hasFragment;
+    return MTeamAdapterOptions(
+      detailRequestEncoding: json['detailRequestEncoding'] == 'json'
+          ? MTeamDetailRequestEncoding.json
+          : MTeamDetailRequestEncoding.multipart,
+      imageBaseUrl: validBase ? uri : null,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'detailRequestEncoding': detailRequestEncoding.name,
+    if (imageBaseUrl != null) 'imageBaseUrl': imageBaseUrl.toString(),
+  };
+}
+
 /// 站点配置模板类
 /// 用于配置文件中的站点模板，支持多个URL
 class SiteConfigTemplate {
@@ -1325,6 +1363,7 @@ class SiteConfigTemplate {
   final Map<String, String> tagMapping; // 标签映射配置
   final Map<String, dynamic>? infoFinder; // 信息提取器配置
   final Map<String, dynamic>? request; // 请求配置
+  final MTeamAdapterOptions? adapterOptions; // M-Team 协议兼容配置
   final String? logo; // 可选的 logo 资源路径（assets/sites_icon/...）
   final int operationIntervalMs; // 批量操作间隔（毫秒）
 
@@ -1341,6 +1380,7 @@ class SiteConfigTemplate {
     this.tagMapping = const {},
     this.infoFinder,
     this.request,
+    this.adapterOptions,
     this.logo,
     this.operationIntervalMs = 500,
   });
@@ -1358,6 +1398,7 @@ class SiteConfigTemplate {
     Map<String, String>? tagMapping,
     Map<String, dynamic>? infoFinder,
     Map<String, dynamic>? request,
+    MTeamAdapterOptions? adapterOptions,
     String? logo,
     int? operationIntervalMs,
   }) => SiteConfigTemplate(
@@ -1373,6 +1414,7 @@ class SiteConfigTemplate {
     tagMapping: tagMapping ?? this.tagMapping,
     infoFinder: infoFinder ?? this.infoFinder,
     request: request ?? this.request,
+    adapterOptions: adapterOptions ?? this.adapterOptions,
     logo: logo ?? this.logo,
     operationIntervalMs: operationIntervalMs ?? this.operationIntervalMs,
   );
@@ -1390,6 +1432,7 @@ class SiteConfigTemplate {
     'tagMapping': tagMapping,
     'infoFinder': infoFinder,
     'request': request,
+    if (adapterOptions != null) 'adapterOptions': adapterOptions!.toJson(),
     if (logo != null) 'logo': logo,
     'operationIntervalMs': operationIntervalMs,
   };
@@ -1474,6 +1517,9 @@ class SiteConfigTemplate {
       discountMapping: discountMapping,
       infoFinder: infoFinder,
       request: json['request'] as Map<String, dynamic>?,
+      adapterOptions: json['adapterOptions'] == null
+          ? null
+          : MTeamAdapterOptions.fromJson(json['adapterOptions']),
       logo: json['logo'] as String?, // 兼容旧版：没有该字段则为 null
       tagMapping: json['tagMapping'] != null
           ? Map<String, String>.from(json['tagMapping'] as Map<String, dynamic>)

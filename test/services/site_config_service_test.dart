@@ -26,6 +26,70 @@ void main() {
     });
   });
 
+  group('M-Team protocol adapter options', () {
+    test('loads bundled CBG options, including normalized root URL', () async {
+      for (final url in [
+        'https://api.cangbao.ge',
+        'https://api.cangbao.ge/',
+        'https://api.cangbao.ge:443/',
+      ]) {
+        final options = await SiteConfigService.getMTeamAdapterOptions(url);
+        expect(options.detailRequestEncoding, MTeamDetailRequestEncoding.json);
+        expect(options.imageBaseUrl, Uri.parse('https://api.cangbao.ge'));
+      }
+      final template = (await SiteConfigService.getTemplateById(
+        'cbg',
+        SiteType.mteam,
+      ))!;
+      final roundTrip = SiteConfigTemplate.fromJson(
+        template.copyWith().toJson(),
+      );
+      expect(
+        roundTrip.adapterOptions!.toJson(),
+        template.adapterOptions!.toJson(),
+      );
+    });
+
+    test('default multipart for unrecognized or spoofed URLs', () async {
+      for (final url in [
+        'https://ordinary.example.test',
+        'https://api.cangbao.ge.example.test',
+        'https://api.cangbao.ge:444',
+        'http://api.cangbao.ge',
+        'https://api.cangbao.ge/other',
+        'https://user@api.cangbao.ge',
+        'https://api.cangbao.ge/?test=1',
+      ]) {
+        final options = await SiteConfigService.getMTeamAdapterOptions(url);
+        expect(
+          options.detailRequestEncoding,
+          MTeamDetailRequestEncoding.multipart,
+        );
+        expect(options.imageBaseUrl, isNull);
+      }
+    });
+
+    test('invalid or missing options retain safe defaults', () {
+      for (final raw in [
+        null,
+        'invalid',
+        {
+          'detailRequestEncoding': 'unknown',
+          'imageBaseUrl': 'file:///tmp/image',
+        },
+        {'imageBaseUrl': 'https://user:pass@images.example.test/'},
+        {'imageBaseUrl': '/img'},
+      ]) {
+        final options = MTeamAdapterOptions.fromJson(raw);
+        expect(
+          options.detailRequestEncoding,
+          MTeamDetailRequestEncoding.multipart,
+        );
+        expect(options.imageBaseUrl, isNull);
+      }
+    });
+  });
+
   group('Jpopsuki Web preset', () {
     test('加载通用 Web 模板、分类和分组解析规则', () async {
       final templates = await SiteConfigService.loadPresetSiteTemplates();

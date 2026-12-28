@@ -13,6 +13,8 @@ import '../../utils/format.dart';
 class MTeamAdapter extends SiteAdapter {
   late SiteConfig _siteConfig;
   late Dio _dio;
+  MTeamAdapterOptions _adapterOptions = const MTeamAdapterOptions();
+  Uri? _imageBaseUrl;
   Map<String, String>? _discountMapping;
   Map<String, String>? _tagMapping;
   static final Logger _logger = Logger();
@@ -34,6 +36,11 @@ class MTeamAdapter extends SiteAdapter {
     }
     final swTotal = Stopwatch()..start();
     _siteConfig = config;
+    _adapterOptions = await SiteConfigService.getMTeamAdapterOptions(
+      config.baseUrl,
+    );
+    _imageBaseUrl =
+        _adapterOptions.imageBaseUrl ?? Uri.tryParse(config.baseUrl.trim());
 
     // 加载优惠类型映射配置
     final swDiscount = Stopwatch()..start();
@@ -337,12 +344,15 @@ class MTeamAdapter extends SiteAdapter {
         return TorrentDetail(descr: description, descrHtml: description);
       }
 
-      final formData = FormData.fromMap({'id': id});
-
+      final useJson =
+          _adapterOptions.detailRequestEncoding ==
+          MTeamDetailRequestEncoding.json;
       final resp = await _dio.post(
         '/api/torrent/detail',
-        data: formData,
-        options: Options(contentType: 'multipart/form-data'),
+        data: useJson ? {'id': id} : FormData.fromMap({'id': id}),
+        options: Options(
+          contentType: useJson ? 'application/json' : 'multipart/form-data',
+        ),
       );
 
       final data = resp.data as Map<String, dynamic>;
@@ -389,6 +399,23 @@ class MTeamAdapter extends SiteAdapter {
     );
   }
 
+  /// Resolve relative covers using the configured image base or site URL.
+  String? _resolveImageUrl(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty) return null;
+    final uri = Uri.tryParse(value);
+    if (uri == null) return null;
+    if (!uri.hasScheme && !uri.hasAuthority && uri.path.isEmpty) return null;
+    final resolved = uri.hasScheme ? uri : _imageBaseUrl?.resolveUri(uri);
+    if (resolved == null ||
+        (resolved.scheme != 'http' && resolved.scheme != 'https') ||
+        resolved.host.isEmpty ||
+        resolved.userInfo.isNotEmpty) {
+      return null;
+    }
+    return uri.hasScheme ? value : resolved.toString();
+  }
+
   /// 解析 M-Team 站点的种子项目数据
   TorrentItem _parseTorrentItem(
     Map<String, dynamic> json, {
@@ -401,9 +428,11 @@ class MTeamAdapter extends SiteAdapter {
     final status = (json['status'] as Map<String, dynamic>?) ?? const {};
     final promotionRule =
         (status['promotionRule'] as Map<String, dynamic>?) ?? const {};
-    final imgs =
-        (json['imageList'] as List?)?.map((e) => e.toString()).toList() ??
-        const <String>[];
+    final imgs = (json['imageList'] as List? ?? const [])
+        .whereType<String>()
+        .map(_resolveImageUrl)
+        .whereType<String>()
+        .toList();
 
     // 优先使用promotionRule中的字段，如果不存在则使用status中的字段
     var discount =
