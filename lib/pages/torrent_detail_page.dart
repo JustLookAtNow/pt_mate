@@ -27,6 +27,8 @@ import '../services/local_download_service.dart';
 import '../services/downloader/single_download_flow.dart';
 import '../utils/format.dart';
 import '../widgets/pigeon.dart';
+import '../widgets/pigeon_floating_actions.dart';
+import '../services/theme/app_tokens.dart';
 import '../widgets/responsive_layout.dart';
 import '../widgets/torrent_download_dialog.dart';
 import '../widgets/cached_network_image.dart';
@@ -413,7 +415,8 @@ class TorrentDetailPage extends StatefulWidget {
   State<TorrentDetailPage> createState() => _TorrentDetailPageState();
 }
 
-class _TorrentDetailPageState extends State<TorrentDetailPage> {
+class _TorrentDetailPageState extends State<TorrentDetailPage>
+    with FloatingActionVisibility<TorrentDetailPage> {
   // 静态正则对象，避免在频繁调用的渲染和清理方法中重复编译
   static final RegExp _colorTagRegExp = RegExp(
     r'\[color=([a-zA-Z]+)\]',
@@ -492,6 +495,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
   // WebView相关状态
   InAppWebViewController? _webViewController;
   bool _webViewLoading = false;
+  int _webScrollY = 0;
   String? _webViewError;
 
   // 优雅关闭 WebView，避免页面退出或跳转时出现崩溃
@@ -1853,7 +1857,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
     );
   }
 
-  Widget buildWebViewContent(String webviewUrl) {
+  Widget buildWebViewContent(String webviewUrl, {bool trackActions = false}) {
     // 检查是否为Android平台
     if (defaultTargetPlatform == TargetPlatform.linux ||
         defaultTargetPlatform == TargetPlatform.windows ||
@@ -1979,6 +1983,13 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
                   algorithmicDarkeningAllowed:
                       Theme.of(context).brightness == Brightness.dark,
                 ),
+                onScrollChanged: !trackActions
+                    ? null
+                    : (controller, x, y) {
+                        if (y < 0 || y == _webScrollY) return;
+                        setFloatingActionsVisible(y < _webScrollY);
+                        _webScrollY = y;
+                      },
                 onWebViewCreated: (controller) async {
                   if (!mounted) return;
                   _webViewController = controller;
@@ -2005,6 +2016,10 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
                 onLoadStart: (controller, url) {
                   if (!mounted) return;
                   setState(() {
+                    if (trackActions) {
+                      _webScrollY = 0;
+                      showFloatingActions = true;
+                    }
                     _webViewLoading = true;
                     _webViewError = null;
                   });
@@ -2226,11 +2241,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
   );
 
   Widget _landscapeHeader(bool wide) {
-    final details = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: [_summary(wide), _actions(false)],
-    );
+    final details = _summary(wide);
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -2354,47 +2365,31 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
     );
   }
 
-  Widget _actions(bool wide) {
+  PigeonFloatingActions _actions() {
     final features = widget.siteFeatures;
-    final padding = const EdgeInsets.symmetric(horizontal: 4);
-    final buttons = [
-      if (features.supportDownload)
-        FilledButton.icon(
-          style: FilledButton.styleFrom(padding: padding),
-          onPressed: _onDownload,
-          icon: const Icon(Icons.download_outlined, size: 19),
-          label: const Text('下载'),
-        ),
-      if (features.supportCollection)
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(padding: padding),
-          onPressed: _onToggleCollection,
-          icon: Icon(
-            _isCollected ? Icons.favorite : Icons.favorite_border,
-            color: const Color(0xffff861a),
-            size: 19,
+    return PigeonFloatingActions(
+      children: [
+        if (features.supportCommentDetail)
+          PigeonFloatingAction(
+            label: '评论',
+            icon: Icons.chat_bubble_outline,
+            onPressed: _openComments,
           ),
-          label: Text(_isCollected ? '取消收藏' : '收藏'),
-        ),
-      if (features.supportCommentDetail)
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(padding: padding),
-          onPressed: _openComments,
-          icon: const Icon(Icons.chat_bubble_outline, size: 18),
-          label: const Text('评论'),
-        ),
-    ];
-    if (buttons.isEmpty) return const SizedBox.shrink();
-    if (wide) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
-        children: buttons,
-      );
-    }
-    return Row(
-      spacing: 8,
-      children: [for (final button in buttons) Expanded(child: button)],
+        if (features.supportCollection)
+          PigeonFloatingAction(
+            label: _isCollected ? '取消收藏' : '收藏',
+            icon: _isCollected ? Icons.favorite : Icons.favorite_border,
+            iconColor: const Color(0xffff861a),
+            onPressed: _onToggleCollection,
+          ),
+        if (features.supportDownload)
+          PigeonFloatingAction(
+            label: '下载',
+            icon: Icons.download_outlined,
+            fill: PigeonPalette.orange,
+            onPressed: _onDownload,
+          ),
+      ],
     );
   }
 
@@ -2435,7 +2430,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
     );
   }
 
-  Widget _body() {
+  Widget _body(double bottomPadding) {
     final wide = ScreenUtils.isLargeScreen(context);
     final web =
         !_loading &&
@@ -2456,20 +2451,14 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
             margin: EdgeInsets.zero,
             child: Padding(
               padding: const EdgeInsets.all(10),
-              child: Column(
-                spacing: 10,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (_hasCover) ...[
-                        Flexible(flex: 2, child: _poster()),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(flex: 3, child: _summary(false)),
-                    ],
-                  ),
-                  _actions(false),
+                  if (_hasCover) ...[
+                    Flexible(flex: 2, child: _poster()),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(flex: 3, child: _summary(false)),
                 ],
               ),
             ),
@@ -2501,18 +2490,20 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
                   ),
                   child: SingleChildScrollView(child: content),
                 ),
-                Expanded(child: buildWebViewContent(_detail!.webviewUrl!)),
+                Expanded(
+                  child: buildWebViewContent(
+                    _detail!.webviewUrl!,
+                    trackActions: true,
+                  ),
+                ),
               ],
             ),
           )
-        : SingleChildScrollView(child: content);
-    final sidebar =
-        wide &&
-        !_landscape &&
-        (_hasCover ||
-            widget.siteFeatures.supportDownload ||
-            widget.siteFeatures.supportCollection ||
-            widget.siteFeatures.supportCommentDetail);
+        : SingleChildScrollView(
+            padding: EdgeInsets.only(bottom: bottomPadding),
+            child: content,
+          );
+    final sidebar = wide && !_landscape && _hasCover;
     return SafeArea(
       top: false,
       child: Padding(
@@ -2532,10 +2523,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
                     margin: EdgeInsets.zero,
                     child: Padding(
                       padding: const EdgeInsets.all(12),
-                      child: Column(
-                        spacing: 12,
-                        children: [if (_hasCover) _poster(), _actions(true)],
-                      ),
+                      child: _poster(),
                     ),
                   ),
                 ),
@@ -2549,6 +2537,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final actions = _actions();
     return PopScope(
       // iOS 原生侧滑需要允许路由直接退出；其他平台保留网页历史返回。
       canPop: Theme.of(context).platform == TargetPlatform.iOS,
@@ -2592,7 +2581,18 @@ class _TorrentDetailPageState extends State<TorrentDetailPage> {
               ),
           ],
         ),
-        body: _body(),
+        floatingActionButton: showFloatingActions && actions.children.isNotEmpty
+            ? actions
+            : null,
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+        body: trackFloatingActions(
+          _body(
+            PigeonFloatingActions.bottomClearance(
+              context,
+              actions.children.length,
+            ),
+          ),
+        ),
       ),
     );
   }

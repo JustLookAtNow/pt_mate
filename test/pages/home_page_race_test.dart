@@ -11,6 +11,8 @@ import 'package:pt_mate/providers/aggregate_search_provider.dart';
 import 'package:pt_mate/services/aggregate_search_service.dart';
 import 'package:pt_mate/services/settings/display_settings_manager.dart';
 import 'package:pt_mate/services/storage/storage_service.dart';
+import 'package:pt_mate/services/theme/app_tokens.dart';
+import 'package:pt_mate/services/theme/theme_manager.dart';
 import 'package:pt_mate/widgets/tag_filter_bar.dart';
 import 'package:pt_mate/widgets/torrent_list_item.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -195,10 +197,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final toolbar = find.byKey(const ValueKey('home-feed-toolbar'));
     expect(
-      find.ancestor(of: toolbar, matching: find.byType(AppBar)),
-      findsOneWidget,
+      tester.getCenter(find.byKey(const ValueKey('home-feed-sort'))).dy,
+      tester.getCenter(find.byKey(const ValueKey('home-feed-category'))).dy,
     );
     final cards = find.byType(TorrentListItem);
     expect(cards, findsNWidgets(2));
@@ -333,8 +334,77 @@ void main() {
     expect(find.text('旧站点内容'), findsNothing);
   });
 
+  for (final appearance in PigeonTheme.values) {
+    for (final width in [768.0, 769.0]) {
+      testWidgets('${appearance.label}首页右下角双按钮及末项留白（宽度 $width）', (
+        tester,
+      ) async {
+        final themes = ThemeManager(StorageService.instance);
+        addTearDown(themes.dispose);
+        await tester.pump();
+        await themes.select(appearance);
+        final search = _FakeHomeSearchExecutor();
+        await _pumpHome(
+          tester,
+          _FakeAppState(_site('site-a', '站点 A')),
+          search,
+          width: width,
+          theme: appearance == PigeonTheme.moon
+              ? themes.darkTheme
+              : themes.lightTheme,
+        );
+        search.invocations.single.complete(
+          items: List.generate(12, (i) => _item('$i', '资源 $i')),
+        );
+        await tester.pumpAndSettle();
+        final site = find.byKey(const ValueKey('home-feed-switch-site'));
+        final button = find.byKey(const ValueKey('home-feed-search'));
+        final a = tester.getRect(site);
+        final b = tester.getRect(button);
+        expect(b.right, width - kFloatingActionButtonMargin);
+        expect(b.bottom, 852 - kFloatingActionButtonMargin);
+        if (width <= 768) {
+          expect(a.size, const Size.square(48));
+          expect(b.size, a.size);
+          expect(a.right, b.right);
+          expect(a.bottom, lessThan(b.top));
+          expect(find.byTooltip('切换站点'), findsOneWidget);
+          expect(find.byTooltip('搜索'), findsOneWidget);
+        } else {
+          expect(a.bottom, b.bottom);
+          expect(a.right, lessThan(b.left));
+          expect(find.text('切换站点'), findsOneWidget);
+          expect(find.text('搜索'), findsOneWidget);
+        }
+        Material surface(Finder action) => tester.widget<Material>(
+          find.descendant(of: action, matching: find.byType(Material)),
+        );
+        expect(surface(site).color, PigeonPalette.gold);
+        expect(surface(button).color, PigeonPalette.orange);
+        for (final action in [site, button]) {
+          expect(surface(action).textStyle?.color, PigeonPalette.ink);
+          expect(
+            surface(action).shadowColor,
+            Theme.of(tester.element(action)).cardTheme.shadowColor,
+          );
+        }
+        final list = find.byType(TorrentListItem);
+        await tester.drag(list.first, const Offset(0, -4000));
+        await tester.pumpAndSettle();
+        expect(find.text('资源 11'), findsOneWidget);
+        expect(tester.getBottomLeft(list.last).dy, lessThan(a.top));
+        expect(site, findsNothing);
+        expect(button, findsNothing);
+        await tester.drag(list.last, const Offset(0, 100));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(site), a);
+        expect(tester.getRect(button), b);
+      });
+    }
+  }
+
   for (final width in [320.0, 1440.0]) {
-    testWidgets('首页搜索栏显示已提交的关键词（宽度 $width）', (tester) async {
+    testWidgets('首页悬浮搜索后页头显示已提交的关键词（宽度 $width）', (tester) async {
       final appState = _FakeAppState(_site('site-a', '站点 A'));
       final search = _FakeHomeSearchExecutor();
       await _pumpHome(tester, appState, search, width: width);
@@ -346,13 +416,13 @@ void main() {
       final submit = find.byKey(const ValueKey('home-search-submit-button'));
       final keyword = List.filled(12, '星际穿越').join(' ');
       Finder label(String text) =>
-          find.descendant(of: button, matching: find.text(text));
+          find.descendant(of: find.byType(AppBar), matching: find.text(text));
       Future<void> openSearch() async {
         await tester.tap(button);
         await tester.pumpAndSettle();
       }
 
-      expect(label('搜索资源'), findsOneWidget);
+      expect(label(keyword), findsNothing);
       await openSearch();
       await tester.enterText(field, '  $keyword  ');
       await tester.tap(submit);
@@ -380,7 +450,7 @@ void main() {
       expect(search.invocations.last.keyword, isNull);
       search.invocations.last.complete(items: []);
       await tester.pumpAndSettle();
-      expect(label('搜索资源'), findsOneWidget);
+      expect(label(keyword), findsNothing);
     });
   }
 
@@ -596,6 +666,38 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('聚合结果上滑隐藏搜索，反向滑动恢复，退出后显示首页双按钮', (tester) async {
+    final search = _FakeHomeSearchExecutor();
+    final aggregate = _FakeAggregateSearchService();
+    await _pumpHome(
+      tester,
+      _FakeAppState(_site('site-a', '站点 A')),
+      search,
+      aggregateSearchService: aggregate,
+    );
+    search.invocations.single.complete(items: []);
+    await tester.pumpAndSettle();
+    await _submitAggregate(tester, keyword: '沙丘');
+    aggregate.invocations.single.complete([
+      for (var i = 0; i < 20; i++) _aggregateItem('site-b', '$i', '聚合结果 $i'),
+    ]);
+    await _finishNotifications(tester);
+    const start = Offset(180, 500);
+    await tester.dragFrom(start, const Offset(0, -250));
+    await tester.pumpAndSettle();
+    expect(_homeSearchButton(), findsNothing);
+    await tester.dragFrom(start, const Offset(0, 120));
+    await tester.pumpAndSettle();
+    expect(_homeSearchButton().hitTestable(), findsOneWidget);
+    await tester.dragFrom(start, const Offset(0, -120));
+    await tester.pumpAndSettle();
+    expect(_homeSearchButton(), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(_homeSearchButton().hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-feed-switch-site')), findsOneWidget);
+  });
+
   testWidgets('系统返回先退出聚合多选再恢复当前站点', (tester) async {
     final appState = _FakeAppState(_site('site-a', '站点 A'));
     final search = _FakeHomeSearchExecutor();
@@ -767,6 +869,7 @@ Future<void> _pumpHome(
   AggregateSearchService? aggregateSearchService,
   bool expectInitialSearch = true,
   double width = 393,
+  ThemeData? theme,
 }) async {
   tester.view.physicalSize = Size(width, 852);
   tester.view.devicePixelRatio = 1;
@@ -784,6 +887,7 @@ Future<void> _pumpHome(
         ),
       ],
       child: MaterialApp(
+        theme: theme,
         home: HomePage(
           searchExecutor: search.call,
           aggregateSearchService: aggregateSearchService,
