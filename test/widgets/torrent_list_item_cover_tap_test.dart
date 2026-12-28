@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:pt_mate/widgets/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pt_mate/models/app_models.dart';
@@ -25,7 +28,36 @@ void main() {
     );
   }
 
-  testWidgets('设置 onCoverTap 时点击封面触发回调', (tester) async {
+  testWidgets('已加载的封面直接传递原图且不重载小图', (tester) async {
+    final bytes = Uint8List(1);
+    Uint8List? received;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TorrentCover(
+            torrent: buildTorrent(),
+            isMobile: true,
+            hasDouban: false,
+            hasImdb: false,
+            onTap: (data) => received = data,
+          ),
+        ),
+      ),
+    );
+    final cover = find.byType(CachedNetworkImage);
+    final state = tester.state(cover);
+    tester.widget<CachedNetworkImage>(cover).imageBuilder!(
+      tester.element(cover),
+      bytes,
+      const SizedBox(),
+    );
+    await tester.tap(find.byType(TorrentCover));
+    await tester.pump();
+    expect(received, same(bytes));
+    expect(tester.state(cover), same(state));
+  });
+
+  testWidgets('无封面数据时通知画廊加载并重试小图', (tester) async {
     var tapped = false;
     await tester.pumpWidget(
       MaterialApp(
@@ -35,7 +67,10 @@ void main() {
             isMobile: true,
             hasDouban: false,
             hasImdb: false,
-            onTap: () => tapped = true,
+            onTap: (data) {
+              expect(data, isNull);
+              tapped = true;
+            },
           ),
         ),
       ),
@@ -45,6 +80,10 @@ void main() {
     await tester.pump();
 
     expect(tapped, isTrue);
+    expect(
+      find.byKey(const ValueKey('https://example.invalid/c.jpg::1')),
+      findsOneWidget,
+    );
     await tester.pump(const Duration(milliseconds: 1));
   });
 
