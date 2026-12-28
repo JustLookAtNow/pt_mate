@@ -251,6 +251,15 @@ class SiteHealthRefreshService {
   ) async {
     final storage = StorageService.instance;
     storage.requireSecureStorageOperationEpoch(epoch);
+    if (site.requiresReauthorization) {
+      return HealthStatus(
+        ok: false,
+        message: SiteConfig.cbgReauthorizationMessage,
+        username: null,
+        profile: null,
+        updatedAt: DateTime.now(),
+      );
+    }
     if (!site.features.supportMemberProfile) {
       try {
         final adapter = await ApiService.instance.getAdapter(site);

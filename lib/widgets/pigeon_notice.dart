@@ -19,7 +19,7 @@ class PigeonNotice extends StatelessWidget {
     super.key,
     required this.kind,
     required this.message,
-    required this.onDismiss,
+    this.onDismiss,
     this.detail,
     this.action,
   });
@@ -28,7 +28,7 @@ class PigeonNotice extends StatelessWidget {
   final String message;
   final String? detail;
   final NoticeAction? action;
-  final VoidCallback onDismiss;
+  final VoidCallback? onDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -108,13 +108,14 @@ class PigeonNotice extends StatelessWidget {
               const SizedBox(width: 6),
               actionButton,
             ],
-            IconButton(
-              tooltip: '关闭',
-              visualDensity: VisualDensity.standard,
-              onPressed: onDismiss,
-              color: colors.onSurfaceVariant,
-              icon: const Icon(Icons.close_rounded, size: 20),
-            ),
+            if (onDismiss != null)
+              IconButton(
+                tooltip: '关闭',
+                visualDensity: VisualDensity.standard,
+                onPressed: onDismiss,
+                color: colors.onSurfaceVariant,
+                icon: const Icon(Icons.close_rounded, size: 20),
+              ),
           ],
         ),
       );
@@ -124,9 +125,13 @@ class PigeonNotice extends StatelessWidget {
       liveRegion: true,
       onDismiss: onDismiss,
       child: GestureDetector(
-        onPanEnd: (event) {
-          if (event.velocity.pixelsPerSecond.distance >= 260) onDismiss();
-        },
+        onPanEnd: onDismiss == null
+            ? null
+            : (event) {
+                if (event.velocity.pixelsPerSecond.distance >= 260) {
+                  onDismiss?.call();
+                }
+              },
         child: Material(
           key: const Key('notification_helper_toast'),
           color: paper,

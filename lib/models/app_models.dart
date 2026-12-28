@@ -752,6 +752,18 @@ class AggregateSearchSettings {
     searchThreads: searchThreads ?? this.searchThreads,
   );
 
+  /// Drop one migrated site's incompatible parameters without changing any
+  /// group membership, ordering, or another site's settings.
+  AggregateSearchSettings withoutSiteParameters(String siteId) => copyWith(
+    searchConfigs: searchConfigs.map((config) {
+      return config.copyWith(
+        enabledSites: config.enabledSites.map((item) {
+          return item.id == siteId ? SiteSearchItem(id: item.id) : item;
+        }).toList(),
+      );
+    }).toList(),
+  );
+
   Map<String, dynamic> toJson() => {
     'searchConfigs': searchConfigs.map((e) => e.toJson()).toList(),
     'searchThreads': searchThreads,
@@ -789,6 +801,10 @@ class SiteConfigLoadResult {
 }
 
 class SiteConfig {
+  static const cbgApiUrl = 'https://api.cangbao.ge';
+  static const cbgReauthorizationMessage = '藏宝阁已升级接口，请重新配置 API Token';
+  static const cbgApiKeyHint = '藏宝阁个人主页 → 安全设置 → API Token · 第三方工具';
+
   final String id; // 唯一标识符
   final String name;
   final String baseUrl; // e.g. https://kp.m-team.cc/
@@ -799,6 +815,8 @@ class SiteConfig {
   final String? userId; // 用户ID，从fetchMemberProfile获取
   final SiteType siteType; // 网站类型
   final bool isActive; // 是否激活
+  // 旧协议凭据不能用于新协议。保留站点 ID，但在用户重新授权前禁止访问。
+  final bool requiresReauthorization;
   final List<SearchCategoryConfig> searchCategories; // 查询分类配置
   final SiteFeatures _features; // 保存的功能支持配置
 
@@ -821,6 +839,7 @@ class SiteConfig {
     this.userId,
     this.siteType = SiteType.mteam,
     this.isActive = true,
+    this.requiresReauthorization = false,
     this.searchCategories = const [],
     SiteFeatures features = SiteFeatures.mteamDefault,
     this.templateId = '',
@@ -841,6 +860,7 @@ class SiteConfig {
     String? userId,
     SiteType? siteType,
     bool? isActive,
+    bool? requiresReauthorization,
     List<SearchCategoryConfig>? searchCategories,
     SiteFeatures? features,
     String? templateId,
@@ -859,6 +879,8 @@ class SiteConfig {
     userId: userId ?? this.userId,
     siteType: siteType ?? this.siteType,
     isActive: isActive ?? this.isActive,
+    requiresReauthorization:
+        requiresReauthorization ?? this.requiresReauthorization,
     searchCategories: searchCategories ?? this.searchCategories,
     features: features ?? this.features,
     templateId: templateId ?? this.templateId,
@@ -870,13 +892,14 @@ class SiteConfig {
     'id': id,
     'name': name,
     'baseUrl': baseUrl,
-    'apiKey': apiKey,
-    'passKey': passKey,
-    'authKey': authKey,
-    'cookie': cookie,
-    'userId': userId,
+    'apiKey': requiresReauthorization ? null : apiKey,
+    'passKey': requiresReauthorization ? null : passKey,
+    'authKey': requiresReauthorization ? null : authKey,
+    'cookie': requiresReauthorization ? null : cookie,
+    'userId': requiresReauthorization ? null : userId,
     'siteType': siteType.id,
     'isActive': isActive,
+    if (requiresReauthorization) 'requiresReauthorization': true,
     'searchCategories': searchCategories.map((e) => e.toJson()).toList(),
     'features': features.toJson(),
     'templateId': templateId,
@@ -916,8 +939,81 @@ class SiteConfig {
     };
   }
 
+  static Map<String, dynamic> _upgradeLegacyCbg(Map<String, dynamic> json) {
+    final url = Uri.tryParse(json['baseUrl']?.toString() ?? '');
+    final templateId = json['templateId']?.toString() ?? '';
+    final matchesLegacy =
+        json['siteType'] == SiteType.nexusphp.id &&
+        url != null &&
+        (url.scheme == 'https' || url.scheme == 'http') &&
+        url.host == 'cangbao.ge' &&
+        url.userInfo.isEmpty &&
+        url.port == (url.scheme == 'https' ? 443 : 80) &&
+        !url.hasQuery &&
+        !url.hasFragment &&
+        (url.path.isEmpty || url.path == '/') &&
+        // v2.12.3 and earlier shipped the same preset as 'cangbao'.
+        (templateId.isEmpty ||
+            templateId == '-1' ||
+            templateId == 'cbg' ||
+            templateId == 'cangbao');
+    if (!matchesLegacy && json['requiresReauthorization'] != true) return json;
+
+    // Pending profiles also arrive via backup import; never attach legacy
+    // credentials found in the serialized record to the replacement adapter.
+    const staleFields = ['apiKey', 'cookie', 'passKey', 'authKey', 'userId'];
+    if (!matchesLegacy) {
+      if (staleFields.every((field) => json[field] == null)) return json;
+      return {...json, for (final field in staleFields) field: null};
+    }
+
+    var previous = SiteFeatures.mteamDefault;
+    final features = json['features'];
+    if (features is Map<String, dynamic>) {
+      try {
+        previous = SiteFeatures.fromJson(features);
+      } catch (_) {
+        // Malformed old settings use the new preset defaults.
+      }
+    }
+    return {
+      ...json,
+      for (final field in staleFields) field: null,
+      'baseUrl': cbgApiUrl,
+      'siteType': SiteType.mteam.id,
+      'templateId': 'cbg',
+      'requiresReauthorization': true,
+      'searchCategories': [
+        const SearchCategoryConfig(
+          id: 'normal',
+          displayName: '综合',
+          parameters: '{"mode": "normal"}',
+        ).toJson(),
+        const SearchCategoryConfig(
+          id: 'movie',
+          displayName: '电影',
+          parameters: '{"mode": "movie"}',
+        ).toJson(),
+        const SearchCategoryConfig(
+          id: 'tvshow',
+          displayName: '电视',
+          parameters: '{"mode": "tvshow"}',
+        ).toJson(),
+      ],
+      // These are the capabilities changed by the CBG preset, not generic
+      // M-Team defaults. Preserve every other previously chosen setting.
+      'features': previous
+          .copyWith(
+            supportCollection: true,
+            supportCommentDetail: true,
+            supportHistory: false,
+          )
+          .toJson(),
+    };
+  }
+
   factory SiteConfig.fromJson(Map<String, dynamic> json) {
-    json = _upgradeLegacyPigGo(json);
+    json = _upgradeLegacyCbg(_upgradeLegacyPigGo(json));
     List<SearchCategoryConfig> categories = [];
     if (json['searchCategories'] != null) {
       try {
@@ -986,6 +1082,7 @@ class SiteConfig {
         orElse: () => SiteType.mteam,
       ),
       isActive: json['isActive'] as bool? ?? true,
+      requiresReauthorization: json['requiresReauthorization'] == true,
       searchCategories: categories,
       features: features,
       templateId: templateId,
@@ -999,8 +1096,8 @@ class SiteConfig {
     Map<String, dynamic> json,
   ) async {
     final swTotal = Stopwatch()..start();
-    final upgraded = _upgradeLegacyPigGo(json);
-    final upgradedPigGo = !identical(json, upgraded);
+    final upgraded = _upgradeLegacyCbg(_upgradeLegacyPigGo(json));
+    final upgradedLegacy = !identical(json, upgraded);
     json = upgraded;
     List<SearchCategoryConfig> categories = [];
     if (json['searchCategories'] != null) {
@@ -1032,7 +1129,7 @@ class SiteConfig {
 
     // 处理 templateId 字段的兼容性（异步版本）
     String templateId = json['templateId'] as String? ?? '';
-    bool needsUpdate = upgradedPigGo;
+    bool needsUpdate = upgradedLegacy;
 
     if (templateId.isEmpty || templateId == '-1') {
       // 如果没有 templateId，根据 baseUrl 匹配预设站点（使用异步方法）
@@ -1046,7 +1143,8 @@ class SiteConfig {
         );
       }
       // 如果成功获取到了有效的templateId，标记需要更新持久化数据
-      needsUpdate = templateId.isNotEmpty && templateId != '-1';
+      needsUpdate =
+          needsUpdate || (templateId.isNotEmpty && templateId != '-1');
     } else {
       // 校验 templateId 的合法性：检查是否存在对应的模板配置
       try {
@@ -1133,6 +1231,7 @@ class SiteConfig {
         orElse: () => SiteType.mteam,
       ),
       isActive: json['isActive'] as bool? ?? true,
+      requiresReauthorization: json['requiresReauthorization'] == true,
       searchCategories: categories,
       features: features,
       templateId: templateId,

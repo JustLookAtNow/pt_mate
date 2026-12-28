@@ -458,14 +458,16 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final selected = site.id == _selectedSiteId;
-    final health = SiteConnectionState.fromHealth(_healthStatuses[site.id]);
+    final health = site.requiresReauthorization
+        ? SiteConnectionState.warning
+        : SiteConnectionState.fromHealth(_healthStatuses[site.id]);
     final paper = colors.surfaceContainerLowest;
     final radius = BorderRadius.circular(_isGridView ? 16 : 12);
     return Semantics(
       key: _itemKeyForSite(site.id),
       button: true,
       selected: selected,
-      value: health.label,
+      value: site.requiresReauthorization ? '待重新授权' : health.label,
       child: Material(
         shape: RoundedRectangleBorder(
           borderRadius: radius,
@@ -550,7 +552,7 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
           const SizedBox(width: 4),
           ExcludeSemantics(
             child: Text(
-              health.label,
+              site.requiresReauthorization ? '待重新授权' : health.label,
               style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
             ),
           ),
