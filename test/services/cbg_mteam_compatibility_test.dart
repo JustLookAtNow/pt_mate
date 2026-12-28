@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
@@ -21,7 +20,7 @@ void main() {
     return adapter;
   }
 
-  test('CBG resolves cover and gallery URLs and ignores invalid entries', () async {
+  test('CBG resolves cover and gallery URLs, ignoring invalid entries', () async {
     final http = _FixtureHttpAdapter(host: 'api.cangbao.ge');
     final adapter = await createCbgAdapter(http);
 
