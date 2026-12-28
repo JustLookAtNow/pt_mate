@@ -5,9 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pt_mate/models/app_models.dart';
 import 'package:pt_mate/services/api/mteam_adapter.dart';
+import 'package:pt_mate/services/site_config_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(SiteConfigService.clearAllCache);
+  tearDown(SiteConfigService.clearAllCache);
 
   Future<MTeamAdapter> createCbgAdapter(_FixtureHttpAdapter http) async {
     final preset = SiteConfigTemplate.fromJson(
@@ -53,11 +56,67 @@ void main() {
     expect(http.requests, ['/api/torrent/detail']);
   });
 
+  test('existing CBG profile resolves options without saved template ID', () async {
+    final http = _FixtureHttpAdapter(host: 'api.cangbao.ge', jsonDetail: true);
+    final adapter = MTeamAdapter();
+    await adapter.init(
+      const SiteConfig(
+        id: 'existing',
+        name: 'Existing custom name',
+        baseUrl: 'https://api.cangbao.ge/',
+        siteType: SiteType.mteam,
+        apiKey: 'fixture-key',
+        features: SiteFeatures(supportHistory: false),
+      ),
+    );
+    adapter.setHttpClientAdapterForTesting(http);
+
+    final result = await adapter.searchTorrents();
+    expect(result.items.first.cover, 'https://api.cangbao.ge/img/cover.jpg');
+    expect((await adapter.fetchTorrentDetail('42')).descr, 'fixture description');
+  });
+
+  test('a new compatible site is configurable without adapter changes', () async {
+    final template = SiteConfigTemplate.fromJson({
+      'id': 'other-compatible',
+      'name': 'Other compatible site',
+      'siteType': 'M-Team',
+      'baseUrls': ['https://other.example.test'],
+      'features': {'downloadHistory': false},
+      'adapterOptions': {
+        'detailRequestEncoding': 'json',
+        'imageBaseUrl': 'https://images.example.test/base/',
+      },
+    });
+    // Insert a synthetic template into the same in-memory template cache used
+    // for bundled JSON. No production site entry or real credential is needed.
+    final templates = await SiteConfigService.loadPresetSiteTemplates();
+    templates.add(template);
+    addTearDown(() => templates.remove(template));
+
+    final http = _FixtureHttpAdapter(
+      host: 'other.example.test',
+      jsonDetail: true,
+    );
+    final adapter = MTeamAdapter();
+    await adapter.init(template.toSiteConfig(apiKey: 'fixture-key'));
+    adapter.setHttpClientAdapterForTesting(http);
+
+    final result = await adapter.searchTorrents();
+    expect(result.items.first.imageList, [
+      'https://images.example.test/img/cover.jpg',
+      'https://cdn.example.test/other.jpg',
+      'https://images.example.test/base/img/relative.jpg',
+    ]);
+    expect((await adapter.fetchTorrentDetail('42')).descr, 'fixture description');
+    expect(http.requests, ['/api/torrent/search', '/api/torrent/detail']);
+  });
+
   for (final host in [
     'mteam.example.test',
     'api.cangbao.ge.example.test',
   ]) {
-    test('non-CBG host $host keeps old search and multipart detail', () async {
+    test('unconfigured host $host resolves images and uses multipart', () async {
       final http = _FixtureHttpAdapter(host: host);
       final adapter = MTeamAdapter();
       await adapter.init(
@@ -74,11 +133,11 @@ void main() {
       adapter.setHttpClientAdapterForTesting(http);
 
       final result = await adapter.searchTorrents();
-      expect(result.items.first.cover, '/img/cover.jpg');
+      expect(result.items.first.cover, 'https://$host/img/cover.jpg');
       expect(result.items.first.imageList, [
-        '/img/cover.jpg',
+        'https://$host/img/cover.jpg',
         'https://cdn.example.test/other.jpg',
-        'img/relative.jpg',
+        'https://$host/img/relative.jpg',
       ]);
       final detail = await adapter.fetchTorrentDetail('42');
       expect(detail.descr, 'fixture description');

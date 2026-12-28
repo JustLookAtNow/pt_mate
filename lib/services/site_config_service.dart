@@ -155,7 +155,8 @@ class SiteConfigService {
           (deepMergeMaps ||
               key == 'features' ||
               key == 'discountMapping' ||
-              key == 'tagMapping')) {
+              key == 'tagMapping' ||
+              key == 'adapterOptions')) {
         merged[key] = _mergeMissingKeys(
           _asStringDynamicMap(existingValue),
           _asStringDynamicMap(defaultValue),
@@ -339,6 +340,9 @@ class SiteConfigService {
         tagMapping: tagMapping,
         infoFinder: infoFinder,
         request: request,
+        adapterOptions: defaultTemplate['adapterOptions'] == null
+            ? null
+            : MTeamAdapterOptions.fromJson(defaultTemplate['adapterOptions']),
         operationIntervalMs:
             defaultTemplate['operationIntervalMs'] as int? ?? 500,
       );
@@ -404,6 +408,43 @@ class SiteConfigService {
   /// 获取默认的站点功能配置
   static SiteFeatures getDefaultFeatures() {
     return SiteFeatures.mteamDefault;
+  }
+
+  /// Match a declared URL, not a user-editable template ID or hostname prefix.
+  /// Read options at adapter initialization so existing profiles need no migration.
+  static Future<MTeamAdapterOptions> getMTeamAdapterOptions(
+    String baseUrl,
+  ) async {
+    final base = _normalizedAdapterUrl(baseUrl);
+    if (base != null) {
+      final templates = await loadPresetSiteTemplates();
+      for (final template in templates) {
+        if (template.siteType == SiteType.mteam &&
+            template.baseUrls.any(
+              (url) => _normalizedAdapterUrl(url) == base,
+            )) {
+          return template.adapterOptions ?? const MTeamAdapterOptions();
+        }
+      }
+    }
+    final fallback = await getTemplateById('', SiteType.mteam);
+    return fallback?.adapterOptions ?? const MTeamAdapterOptions();
+  }
+
+  static Uri? _normalizedAdapterUrl(String value) {
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return null;
+    }
+    final path = uri.path.endsWith('/')
+        ? uri.path.substring(0, uri.path.length - 1)
+        : uri.path;
+    return uri.replace(path: path);
   }
 
   // 获取默认的优惠映射配置

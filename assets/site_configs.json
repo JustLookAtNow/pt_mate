@@ -1,6 +1,9 @@
 {
   "defaultTemplates": {
     "M-Team": {
+      "adapterOptions": {
+        "detailRequestEncoding": "multipart"
+      },
       "name": "M-Team 站点",
       "baseUrl": "https://",
       "operationIntervalMs": 500,
