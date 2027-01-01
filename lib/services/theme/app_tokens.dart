@@ -74,7 +74,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   /// 下载数（下行）
   final Color leechers;
 
-  /// 收藏红
+  /// 收藏心形
   final Color favorite;
 
   /// IMDB 徽章底色
@@ -108,7 +108,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     discountOther: Color(0xFF0277BD), // lightBlue.shade800
     seeders: Color(0xff238335),
     leechers: Color(0xffbb5000),
-    favorite: Color(0xFFE53935),
+    favorite: Color(0xffff681a),
     imdbBadge: Color(0xFFF5C518),
     onImdbBadge: Colors.black,
     doubanBadge: Color(0xFF007711),
@@ -121,7 +121,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     discountOther: Color(0xFF4FC3F7), // lightBlue.shade300
     seeders: Color(0xff85e991),
     leechers: Color(0xffffa451),
-    favorite: Color(0xFFEF5350),
+    favorite: Color(0xffffa451),
     imdbBadge: Color(0xFFF5C518),
     onImdbBadge: Colors.black,
     doubanBadge: Color(0xFF007711),
@@ -183,8 +183,17 @@ extension AppSemanticColorsContext on BuildContext {
 class PigeonPalette extends ThemeExtension<PigeonPalette> {
   const PigeonPalette({this.blue = false});
   static const ink = Color(0xff101e46);
+  static const nightEdge = Color(0xff414c87);
   static const gold = Color(0xffffd338);
   static const orange = Color(0xffff9626);
+
+  static Color selectedPaper(Color paper) => Color.lerp(paper, gold, .17)!;
+
+  static const orangeGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xffffbb50), Color(0xffff861a)],
+  );
   final bool blue;
 
   @override

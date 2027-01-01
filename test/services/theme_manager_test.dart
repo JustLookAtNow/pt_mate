@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pt_mate/services/storage/storage_service.dart';
+import 'package:pt_mate/services/theme/app_tokens.dart';
 import 'package:pt_mate/services/theme/theme_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,6 +12,24 @@ void main() {
     storage.resetForTest();
   });
   tearDown(storage.resetForTest);
+
+  testWidgets('月夜卡片、弹窗和底部面板共用蓝紫描边', (tester) async {
+    final manager = ThemeManager(storage);
+    addTearDown(manager.dispose);
+    await tester.pumpAndSettle();
+    final theme = manager.darkTheme;
+    for (final shape in [
+      theme.dialogTheme.shape,
+      theme.bottomSheetTheme.shape,
+      theme.cardTheme.shape,
+      theme.popupMenuTheme.shape,
+    ]) {
+      expect(
+        (shape! as RoundedRectangleBorder).side,
+        const BorderSide(color: PigeonPalette.nightEdge),
+      );
+    }
+  });
 
   testWidgets('默认晴空，切换系统深色时保留蓝天选择，恢复浅色后自动还原', (tester) async {
     final platform = tester.binding.platformDispatcher;

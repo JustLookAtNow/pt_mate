@@ -6,6 +6,7 @@ import 'package:logger/logger.dart';
 
 import '../storage/storage_service.dart';
 import 'app_tokens.dart';
+import 'pigeon_buttons.dart';
 import 'pigeon_fields.dart';
 
 enum PigeonTheme {
@@ -155,11 +156,20 @@ class ThemeManager extends ChangeNotifier {
       surfaceContainerHighest: Color.lerp(paper, ink, .10),
       outlineVariant: ink.withValues(alpha: .18),
     );
-    const label = TextStyle(fontWeight: FontWeight.w700, fontSize: 15);
+    final primaryButton = PigeonButtons.capsule(
+      colorScheme,
+      shadow,
+      primary: true,
+    );
     final menuShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: colorScheme.outlineVariant),
+      side: BorderSide(
+        color: isDark ? PigeonPalette.nightEdge : colorScheme.outlineVariant,
+      ),
     );
+    final panelEdge = isDark
+        ? const BorderSide(color: PigeonPalette.nightEdge)
+        : const BorderSide(color: Colors.white70);
     return ThemeData(
       popupMenuTheme: PopupMenuThemeData(
         color: paper,
@@ -191,48 +201,29 @@ class ThemeManager extends ChangeNotifier {
             : semantic,
         PigeonPalette(blue: blue),
       ],
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          foregroundColor: PigeonPalette.ink,
-          backgroundColor: PigeonPalette.orange,
-          backgroundBuilder: (context, states, child) => DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-              gradient:
-                  states.contains(WidgetState.disabled) ||
-                      states.contains(WidgetState.pressed)
-                  ? null
-                  : const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0x66ffffff),
-                        Color(0x00ffffff),
-                        Color(0x15a33600),
-                      ],
-                    ),
-            ),
-            child: child,
-          ),
-          elevation: 3,
-          shadowColor: shadow,
-          textStyle: label,
-          minimumSize: const Size(56, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+      splashFactory: InkRipple.splashFactory,
+      filledButtonTheme: FilledButtonThemeData(style: primaryButton),
+      elevatedButtonTheme: ElevatedButtonThemeData(style: primaryButton),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: PigeonButtons.capsule(colorScheme, shadow, primary: false),
+      ),
+      textButtonTheme: TextButtonThemeData(style: PigeonButtons.feedback),
+      iconButtonTheme: IconButtonThemeData(style: PigeonButtons.icon),
+      dialogTheme: DialogThemeData(
+        backgroundColor: paper,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: shadow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: panelEdge,
         ),
       ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: ink,
-          backgroundColor: paper,
-          elevation: 2,
-          shadowColor: shadow,
-          side: BorderSide(
-            color: Colors.white.withValues(alpha: isDark ? .18 : .75),
-          ),
-          minimumSize: const Size(56, 44),
-          textStyle: label,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: paper,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          side: isDark ? panelEdge : BorderSide.none,
         ),
       ),
       switchTheme: SwitchThemeData(
@@ -273,9 +264,7 @@ class ThemeManager extends ChangeNotifier {
         color: colorScheme.surfaceContainerLow,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          side: BorderSide(
-            color: Colors.white.withValues(alpha: isDark ? .18 : .8),
-          ),
+          side: panelEdge,
         ),
         margin: const EdgeInsets.symmetric(
           horizontal: AppSpacing.sm,

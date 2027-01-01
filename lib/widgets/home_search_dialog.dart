@@ -8,7 +8,10 @@ import '../utils/notification_helper.dart';
 import '../models/app_models.dart';
 import '../models/home_search_request.dart';
 import '../services/theme/app_tokens.dart';
+import '../services/theme/pigeon_motion.dart';
 import 'pigeon.dart';
+import 'pigeon_mode_selector.dart';
+import 'pigeon_transitions.dart';
 import 'pigeon_search_field.dart';
 
 class HomeSearchDialog extends StatefulWidget {
@@ -119,52 +122,6 @@ class _HomeSearchDialogState extends State<HomeSearchDialog> {
     }
   }
 
-  Widget _buildScopeOption({
-    required HomeSearchMode mode,
-    required String title,
-    required IconData icon,
-  }) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final selected = _mode == mode;
-    final foreground = selected ? PigeonPalette.ink : colors.onSurfaceVariant;
-    return Expanded(
-      child: Semantics(
-        key: ValueKey('home-search-mode-${mode.name}'),
-        button: true,
-        selected: selected,
-        inMutuallyExclusiveGroup: true,
-        child: Material(
-          color: selected ? PigeonPalette.gold : Colors.transparent,
-          shape: const StadiumBorder(),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: () => setState(() => _mode = mode),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, size: 19, color: foreground),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: foreground,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildChoices() {
     final theme = Theme.of(context);
     final currentSite = _mode == HomeSearchMode.currentSite;
@@ -192,7 +149,6 @@ class _HomeSearchDialogState extends State<HomeSearchDialog> {
           Text(currentSite ? '暂无可用分类' : '暂无可用策略')
         else
           _SearchOptionGrid(
-            key: ValueKey(_mode),
             labels: labels,
             selectedIndex: currentSite
                 ? _selectedCategoryIndex
@@ -280,7 +236,6 @@ class _HomeSearchDialogState extends State<HomeSearchDialog> {
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.all(16),
       constraints: BoxConstraints.tightFor(width: dialogWidth),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
       titlePadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       contentPadding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
       actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -319,37 +274,40 @@ class _HomeSearchDialogState extends State<HomeSearchDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (widget.autofocus) ...[keyword, const SizedBox(height: 14)],
-            Container(
+            PigeonModeSelector<HomeSearchMode>(
               key: const ValueKey('home-search-mode-selector'),
-              padding: const EdgeInsets.all(3),
-              decoration: ShapeDecoration(
-                shape: const StadiumBorder(),
-                color: colors.onSurface.withValues(alpha: .065),
+              value: _mode,
+              first: const (
+                key: ValueKey('home-search-mode-currentSite'),
+                value: HomeSearchMode.currentSite,
+                label: '当前站点',
+                icon: Icons.dns_outlined,
               ),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildScopeOption(
-                      mode: HomeSearchMode.currentSite,
-                      title: '当前站点',
-                      icon: Icons.dns_outlined,
-                    ),
-                    _buildScopeOption(
-                      mode: HomeSearchMode.aggregate,
-                      title: '全站搜索',
-                      icon: Icons.public_outlined,
-                    ),
-                  ],
-                ),
+              second: const (
+                key: ValueKey('home-search-mode-aggregate'),
+                value: HomeSearchMode.aggregate,
+                label: '全站搜索',
+                icon: Icons.public_outlined,
               ),
+              onChanged: (mode) => setState(() => _mode = mode),
             ),
-            if (_mode == HomeSearchMode.aggregate ||
-                widget.supportsCategories ||
-                !widget.supportsCurrentSiteSearch) ...[
-              const SizedBox(height: 16),
-              _buildChoices(),
-            ],
+            AnimatedSize(
+              duration: PigeonMotion.duration(context, PigeonMotion.release),
+              curve: PigeonMotion.easeOut,
+              alignment: Alignment.topCenter,
+              child:
+                  _mode == HomeSearchMode.aggregate ||
+                      widget.supportsCategories ||
+                      !widget.supportsCurrentSiteSearch
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: PigeonFadeIn(
+                        key: ValueKey(_mode),
+                        child: _buildChoices(),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
             if (!widget.autofocus) ...[const SizedBox(height: 14), keyword],
           ],
         ),
@@ -379,7 +337,6 @@ class _HomeSearchDialogState extends State<HomeSearchDialog> {
 /// The home dialog has its own grid so other search pages keep their layout.
 class _SearchOptionGrid extends StatefulWidget {
   const _SearchOptionGrid({
-    super.key,
     required this.labels,
     required this.itemKeys,
     required this.selectedIndex,
@@ -503,66 +460,65 @@ class _SearchOptionGridState extends State<_SearchOptionGrid> {
                       button: true,
                       selected: selected,
                       inMutuallyExclusiveGroup: true,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        clipBehavior: Clip.none,
-                        children: [
-                          Material(
-                            color: selected
-                                ? Color.lerp(
-                                    colors.surface,
-                                    PigeonPalette.gold,
-                                    .17,
-                                  )
-                                : colors.surface,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: borderRadius,
-                              side: BorderSide(
-                                width: selected ? 1.6 : 1,
-                                color: selected
-                                    ? PigeonPalette.gold
-                                    : colors.outlineVariant.withValues(
-                                        alpha: .55,
-                                      ),
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              borderRadius: borderRadius,
-                              onTap: () {
-                                _hasInteracted = true;
-                                widget.onChanged(index);
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.all(8),
-                                child: _SearchOptionLabel(
-                                  label: widget.labels[index],
-                                  style: theme.textTheme.bodyMedium!.copyWith(
-                                    color: colors.onSurface,
-                                    fontWeight: selected
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                  ),
+                      child: PigeonPress(
+                        scale: .96,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          clipBehavior: Clip.none,
+                          children: [
+                            Material(
+                              color: selected
+                                  ? PigeonPalette.selectedPaper(colors.surface)
+                                  : colors.surface,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: borderRadius,
+                                side: BorderSide(
+                                  width: selected ? 1.6 : 1,
+                                  color: selected
+                                      ? PigeonPalette.gold
+                                      : colors.outlineVariant.withValues(
+                                          alpha: .55,
+                                        ),
                                 ),
                               ),
-                            ),
-                          ),
-                          if (selected)
-                            Positioned(
-                              top: -4,
-                              right: -4,
-                              child: IgnorePointer(
-                                child: ExcludeSemantics(
-                                  child: const PigeonCheck(
-                                    key: ValueKey(
-                                      'home-search-selection-marker',
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                borderRadius: borderRadius,
+                                onTap: () {
+                                  _hasInteracted = true;
+                                  widget.onChanged(index);
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: _SearchOptionLabel(
+                                    label: widget.labels[index],
+                                    style: theme.textTheme.bodyMedium!.copyWith(
+                                      color: colors.onSurface,
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
                                     ),
-                                    size: 14,
                                   ),
                                 ),
                               ),
                             ),
-                        ],
+                            if (selected)
+                              const Positioned(
+                                top: -4,
+                                right: -4,
+                                child: IgnorePointer(
+                                  child: ExcludeSemantics(
+                                    child: PigeonCheck(
+                                      key: ValueKey(
+                                        'home-search-selection-marker',
+                                      ),
+                                      size: 14,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   );

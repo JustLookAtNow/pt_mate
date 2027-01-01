@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/theme/app_tokens.dart';
+import '../services/theme/pigeon_motion.dart';
 import 'pigeon.dart';
+import 'pigeon_transitions.dart';
 
 /// Anchored to the entire field, including when opened by a trailing icon.
 class PigeonMenu extends StatelessWidget {
@@ -35,6 +37,7 @@ class PigeonMenu extends StatelessWidget {
           MediaQuery.sizeOf(context).height * .45,
         );
         return MenuAnchor(
+          animated: !PigeonMotion.reduced(context),
           alignmentOffset: const Offset(0, 5),
           consumeOutsideTap: true,
           style: MenuStyle(
@@ -161,7 +164,15 @@ class PigeonDropdown<T> extends StatelessWidget {
               decoration: decoration.copyWith(
                 enabled: toggle != null,
                 errorText: field.errorText,
-                suffixIcon: Icon(open ? Icons.expand_less : Icons.expand_more),
+                suffixIcon: AnimatedRotation(
+                  turns: open ? .5 : 0,
+                  duration: PigeonMotion.duration(
+                    context,
+                    PigeonMotion.release,
+                  ),
+                  curve: PigeonMotion.easeOut,
+                  child: const Icon(Icons.expand_more),
+                ),
               ),
               child: selected < 0 ? null : items[selected].child,
             ),
@@ -186,42 +197,72 @@ ButtonStyle pigeonMenuStyle(BuildContext context, bool selected) {
   );
 }
 
-class PigeonSortOption extends StatelessWidget {
-  const PigeonSortOption({
+/// 首页和聚合搜索共享排序入口、方向指示和选中状态。
+class PigeonSortButton extends StatelessWidget {
+  const PigeonSortButton({
     super.key,
+    required this.options,
     required this.selected,
-    required this.icon,
-    required this.label,
+    required this.ascending,
+    required this.onSelected,
+    this.enabled = true,
   });
-  final bool selected;
-  final IconData icon;
-  final String label;
+
+  final Map<String, String> options;
+  final String selected;
+  final bool ascending;
+  final ValueChanged<String> onSelected;
+  final bool enabled;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      selected: selected,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: selected
-              ? Color.lerp(colors.surfaceContainerLow, PigeonPalette.gold, .23)
-              : null,
-          borderRadius: BorderRadius.circular(12),
+  Widget build(BuildContext context) => MenuAnchor(
+    animated: !PigeonMotion.reduced(context),
+    alignmentOffset: const Offset(0, 5),
+    menuChildren: [
+      for (final entry in options.entries)
+        MenuItemButton(
+          onPressed: () => onSelected(entry.key),
+          style: pigeonMenuStyle(context, selected == entry.key),
+          leadingIcon: Icon(
+            entry.key == 'none'
+                ? Icons.clear
+                : selected == entry.key && ascending
+                ? Icons.arrow_upward
+                : Icons.arrow_downward,
+            size: 19,
+          ),
+          trailingIcon: selected == entry.key ? const PigeonCheck() : null,
+          child: Semantics(
+            selected: selected == entry.key,
+            child: Text(entry.value),
+          ),
         ),
-        child: Row(
-          children: [
-            Icon(icon, size: 19, color: colors.onSurfaceVariant),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(label, style: TextStyle(color: colors.onSurface)),
-            ),
-            if (selected) const PigeonCheck(),
-          ],
+    ],
+    builder: (context, controller, _) => Tooltip(
+      message: '排序',
+      child: FilledButton.icon(
+        onPressed: !enabled
+            ? null
+            : controller.isOpen
+            ? controller.close
+            : controller.open,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          side: selected == 'none'
+              ? null
+              : const BorderSide(color: PigeonPalette.ink),
         ),
+        icon: PigeonAnimatedIcon(
+          selected == 'none'
+              ? Icons.sort_rounded
+              : ascending
+              ? Icons.arrow_upward
+              : Icons.arrow_downward,
+          size: 20,
+        ),
+        label: const Text('排序'),
       ),
-    );
-  }
+    ),
+  );
 }

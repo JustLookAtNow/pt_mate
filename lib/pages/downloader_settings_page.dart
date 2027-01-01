@@ -1,3 +1,4 @@
+import '../widgets/pigeon_transitions.dart';
 import '../widgets/pigeon_notice.dart';
 import '../widgets/pigeon_dropdown.dart';
 
@@ -63,7 +64,7 @@ class _DownloaderSettingsPageState extends State<DownloaderSettingsPage> {
   }
 
   Future<void> _addOrEdit({DownloaderConfig? existing}) async {
-    final result = await showDialog<_DownloaderEditorResult>(
+    final result = await showPigeonDialog<_DownloaderEditorResult>(
       context: context,
       builder: (_) => _DownloaderEditorDialog(existing: existing),
     );
@@ -106,7 +107,7 @@ class _DownloaderSettingsPageState extends State<DownloaderSettingsPage> {
   }
 
   Future<void> _delete(DownloaderConfig config) async {
-    final confirm = await showDialog<bool>(
+    final confirm = await showPigeonDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('确认删除'),
@@ -210,7 +211,7 @@ class _DownloaderSettingsPageState extends State<DownloaderSettingsPage> {
         title: const Text('下载器设置'),
         leading: IconButton(
           tooltip: '返回',
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => Navigator.of(context).pop(),
         ),
         automaticallyImplyLeading: false,
@@ -325,7 +326,7 @@ class _DownloaderSettingsPageState extends State<DownloaderSettingsPage> {
             ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _addOrEdit(),
-        icon: const Icon(Icons.add),
+        icon: const Icon(Icons.add_rounded),
         label: const Text('新增下载器'),
       ),
     );
@@ -342,7 +343,7 @@ class PasswordPromptDialog extends StatefulWidget {
 
   // 静态方法，方便其他页面调用
   static Future<String?> show(BuildContext context, String clientName) async {
-    return await showDialog<String>(
+    return await showPigeonDialog<String>(
       context: context,
       builder: (_) => PasswordPromptDialog(name: clientName),
     );
@@ -408,7 +409,6 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
   final _portCtrl = TextEditingController(text: '8080');
   final _userCtrl = TextEditingController();
   final _pwdCtrl = TextEditingController();
-  final _scrollController = ScrollController(); // 添加滚动控制器
   bool _testing = false;
   String? _testMsg;
   bool? _testOk;
@@ -615,7 +615,6 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
             // 内容区域
             Flexible(
               child: SingleChildScrollView(
-                controller: _scrollController, // 使用滚动控制器
                 padding: const EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -782,30 +781,22 @@ class _DownloaderEditorDialogState extends State<_DownloaderEditorDialog> {
                         ],
                       ),
                     ),
-                    if (_testMsg != null) ...[
-                      Builder(
-                        builder: (context) {
-                          // 当测试消息显示时，滚动到底部
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (_scrollController.hasClients) {
-                              _scrollController.animateTo(
-                                _scrollController.position.maxScrollExtent,
-                                duration: const Duration(milliseconds: 300),
-                                curve: Curves.easeOut,
-                              );
-                            }
-                          });
-                          return const SizedBox(height: 16);
-                        },
-                      ),
-                      PigeonNotice(
-                        kind: _testOk == true
-                            ? NoticeKind.success
-                            : NoticeKind.error,
-                        message: _testMsg!,
-                        onDismiss: () => setState(() => _testMsg = null),
-                      ),
-                    ],
+                    PigeonReveal(
+                      scrollIntoView: true,
+                      child: _testMsg == null
+                          ? null
+                          : Padding(
+                              padding: const EdgeInsets.only(top: 16),
+                              child: PigeonNotice(
+                                kind: _testOk == true
+                                    ? NoticeKind.success
+                                    : NoticeKind.error,
+                                message: _testMsg!,
+                                onDismiss: () =>
+                                    setState(() => _testMsg = null),
+                              ),
+                            ),
+                    ),
                   ],
                 ),
               ),

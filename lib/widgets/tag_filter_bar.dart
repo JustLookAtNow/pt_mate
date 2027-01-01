@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/app_models.dart';
+import '../services/theme/pigeon_motion.dart';
+import 'pigeon_transitions.dart';
 import '../services/settings/display_settings_manager.dart';
 
 /// 标签过滤栏 Widget
@@ -57,52 +59,24 @@ class TagFilterBar extends StatelessWidget {
           final isIncluded = includedTags.contains(tag);
           final isExcluded = excludedTags.contains(tag);
 
-          Color backgroundColor;
-          Color foregroundColor;
-          Color borderColor;
-          IconData? icon;
-
-          if (isIncluded) {
-            // 包含状态: 使用标签颜色的加深版本
-            backgroundColor = tag.color.withValues(alpha: 0.2);
-            foregroundColor = tag.color;
-            borderColor = tag.color.withValues(alpha: 0.6);
-            icon = Icons.check_circle_outline;
-          } else if (isExcluded) {
-            // 排除状态: 红色背景
-            backgroundColor = Theme.of(context).colorScheme.errorContainer
-                .withValues(alpha: 0.5);
-            foregroundColor = Theme.of(context).colorScheme.error;
-            borderColor = Theme.of(context).colorScheme.error
-                .withValues(alpha: 0.6);
-            icon = Icons.cancel_outlined;
-          } else {
-            // 未选中状态: 使用标签原本的颜色
-            backgroundColor = tag.color.withValues(alpha: 0.15);
-            foregroundColor = tag.color;
-            borderColor = tag.color.withValues(alpha: 0.3);
-          }
-
-          if (!isExcluded) {
-            final dark = Theme.of(context).brightness == Brightness.dark;
-            backgroundColor = Color.lerp(
-              Colors.white,
-              tag.color,
-              isIncluded ? .56 : .32,
-            )!;
-            foregroundColor = Color.lerp(
-              const Color(0xff071128),
-              tag.color,
-              .26,
-            )!;
-            borderColor = isIncluded
-                ? foregroundColor
-                : dark
-                ? Colors.transparent
-                : Colors.white60;
-          }
+          final colors = Theme.of(context).colorScheme;
+          final backgroundColor = isExcluded
+              ? colors.errorContainer.withValues(alpha: .5)
+              : Color.lerp(Colors.white, tag.color, isIncluded ? .56 : .32)!;
+          final foregroundColor = isExcluded
+              ? colors.error
+              : Color.lerp(const Color(0xff071128), tag.color, .26)!;
+          final borderColor = isExcluded
+              ? colors.error.withValues(alpha: .6)
+              : isIncluded
+              ? foregroundColor
+              : colors.brightness == Brightness.dark
+              ? Colors.transparent
+              : Colors.white60;
+          final radius = BorderRadius.circular(compact ? 7 : 8);
           final chip = AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
+            duration: PigeonMotion.duration(context, PigeonMotion.release),
+            curve: PigeonMotion.easeOut,
             padding: EdgeInsets.symmetric(
               horizontal: compact ? 8 : 12,
               vertical: compact ? 4 : 6,
@@ -127,16 +101,27 @@ class TagFilterBar extends StatelessWidget {
                   offset: Offset(0, 2),
                 ),
               ],
-              borderRadius: BorderRadius.circular(compact ? 7 : 8),
+              borderRadius: radius,
               border: Border.all(color: borderColor, width: compact ? 1 : 1.5),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (icon != null) ...[
-                  Icon(icon, size: compact ? 14 : 16, color: foregroundColor),
-                  SizedBox(width: compact ? 3 : 4),
-                ],
+                PigeonReveal(
+                  axis: Axis.horizontal,
+                  child: isIncluded || isExcluded
+                      ? Padding(
+                          padding: EdgeInsets.only(right: compact ? 3 : 4),
+                          child: PigeonAnimatedIcon(
+                            isExcluded
+                                ? Icons.close_rounded
+                                : Icons.check_rounded,
+                            size: compact ? 14 : 16,
+                            color: foregroundColor,
+                          ),
+                        )
+                      : null,
+                ),
                 Text(
                   tag.content,
                   style: TextStyle(
@@ -152,8 +137,9 @@ class TagFilterBar extends StatelessWidget {
           );
           return Padding(
             padding: EdgeInsets.only(right: compact ? 5 : 8),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            child: InkWell(
+              borderRadius: radius,
+              enableFeedback: false,
               // 短按: 在未选择↔包含之间切换
               onTap: () {
                 final newIncluded = Set<TagType>.from(includedTags);
@@ -201,12 +187,10 @@ class TagFilterBar extends StatelessWidget {
                 onIncludedChanged(newIncluded);
                 onExcludedChanged(newExcluded);
               },
-              child: compact
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: chip,
-                    )
-                  : chip,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                child: Center(child: PigeonPress(scale: .95, child: chip)),
+              ),
             ),
           );
         }).toList(),

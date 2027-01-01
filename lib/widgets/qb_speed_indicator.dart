@@ -10,6 +10,8 @@ import '../services/downloader/downloader_models.dart';
 import '../utils/format.dart';
 import '../pages/downloader_settings_page.dart';
 import '../utils/screen_utils.dart';
+import '../services/theme/pigeon_motion.dart';
+import 'pigeon_transitions.dart';
 
 // 右上角全局：默认下载器传输信息，每5秒刷新
 class QbSpeedIndicator extends StatefulWidget {
@@ -25,7 +27,7 @@ class _QbSpeedIndicatorState extends State<QbSpeedIndicator> {
   Timer? _timer;
   TransferInfo? _info;
   ServerState? _serverState;
-  String? _err;
+  ({String message, bool setup})? _issue;
 
   @override
   void initState() {
@@ -40,25 +42,26 @@ class _QbSpeedIndicatorState extends State<QbSpeedIndicator> {
     super.dispose();
   }
 
+  void _showIssue(String message, {bool setup = false}) {
+    if (!mounted) return;
+    setState(() {
+      _issue = (message: message, setup: setup);
+      _info = null;
+      _serverState = null;
+    });
+  }
+
   Future<void> _fetch() async {
     try {
       final defId = await StorageService.instance.loadDefaultDownloaderId();
       if (defId == null) {
-        setState(() {
-          _err = '未设置默认下载器';
-          _info = null;
-          _serverState = null;
-        });
+        _showIssue('未设置默认下载器', setup: true);
         return;
       }
 
       final configs = await StorageService.instance.loadDownloaderConfigs();
       if (configs.isEmpty) {
-        setState(() {
-          _err = '没有配置任何下载器';
-          _info = null;
-          _serverState = null;
-        });
+        _showIssue('没有配置任何下载器', setup: true);
         return;
       }
 
@@ -72,11 +75,7 @@ class _QbSpeedIndicatorState extends State<QbSpeedIndicator> {
       }
 
       if (defaultClient == null) {
-        setState(() {
-          _err = '未找到默认下载器 ID: $defId，请重新设置默认下载器';
-          _info = null;
-          _serverState = null;
-        });
+        _showIssue('未找到默认下载器 ID: $defId，请重新设置默认下载器');
         return;
       }
 
@@ -84,11 +83,7 @@ class _QbSpeedIndicatorState extends State<QbSpeedIndicator> {
         defaultClient.id,
       );
       if ((pwd ?? '').isEmpty) {
-        setState(() {
-          _err = '未保存密码';
-          _info = null;
-          _serverState = null;
-        });
+        _showIssue('未保存密码');
         return;
       }
 
@@ -109,15 +104,10 @@ class _QbSpeedIndicatorState extends State<QbSpeedIndicator> {
       setState(() {
         _info = futures[0] as TransferInfo;
         _serverState = futures[1] as ServerState;
-        _err = null;
+        _issue = null;
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _err = '获取失败: ${e.toString()}';
-        _info = null;
-        _serverState = null;
-      });
+      _showIssue('获取失败: $e');
     }
   }
 
@@ -159,48 +149,74 @@ class _QbSpeedIndicatorState extends State<QbSpeedIndicator> {
             ? colorScheme.onPrimaryContainer
             : colorScheme.onPrimary);
 
-    if (_err != null) {
-      return IconButton(
-        onPressed: _openDownloader,
-        icon: Icon(Icons.error_outline, color: colorScheme.error),
-        tooltip: _err,
-      );
-    }
+    final issue = _issue;
     if (_info == null || _serverState == null) {
       return IconButton(
         onPressed: _openDownloader,
-        icon: SizedBox(
-          width: 16,
-          height: 16,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            color: foregroundColor,
-          ),
+        tooltip: issue?.message ?? '加载中...',
+        icon: AnimatedSwitcher(
+          duration: PigeonMotion.duration(context, PigeonMotion.release),
+          child: issue == null
+              ? SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: foregroundColor,
+                  ),
+                )
+              : Icon(
+                  issue.setup
+                      ? Icons.download_outlined
+                      : Icons.error_outline_rounded,
+                  key: ValueKey(issue.setup),
+                  color: issue.setup ? foregroundColor : colorScheme.error,
+                ),
         ),
-        tooltip: '加载中...',
       );
     }
     final info = _info!;
     final serverState = _serverState!;
     final compact = widget.compact;
-    return InkWell(
-      onTap: _openDownloader,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 8, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Row(
+    return PigeonFadeIn(
+      child: PigeonPress(
+        child: InkWell(
+          onTap: _openDownloader,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 5 : 8,
+              vertical: 4,
+            ),
+            child: Column(
               mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (!compact) ...[
-                  Icon(Icons.cloud_download, size: 16, color: foregroundColor),
-                  const SizedBox(width: 4),
-                ],
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!compact) ...[
+                      Icon(
+                        Icons.cloud_download_outlined,
+                        size: 16,
+                        color: foregroundColor,
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Text(
+                      '↑${Formatters.speedFromBytesPerSec(info.upSpeed)}${ScreenUtils.isLargeScreen(context) ? " (${Formatters.dataFromBytes(info.upTotal)})" : ""} ↓${Formatters.speedFromBytesPerSec(info.dlSpeed)}${ScreenUtils.isLargeScreen(context) ? " (${Formatters.dataFromBytes(info.dlTotal)})" : ""}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: foregroundColor,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
                 Text(
-                  '↑${Formatters.speedFromBytesPerSec(info.upSpeed)}${ScreenUtils.isLargeScreen(context) ? " (${Formatters.dataFromBytes(info.upTotal)})" : ""} ↓${Formatters.speedFromBytesPerSec(info.dlSpeed)}${ScreenUtils.isLargeScreen(context) ? " (${Formatters.dataFromBytes(info.dlTotal)})" : ""}',
+                  '剩余空间 ${Formatters.dataFromBytes(serverState.freeSpaceOnDisk)}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: foregroundColor,
                     fontWeight: FontWeight.w600,
@@ -209,16 +225,7 @@ class _QbSpeedIndicatorState extends State<QbSpeedIndicator> {
                 ),
               ],
             ),
-            const SizedBox(height: 2),
-            Text(
-              '剩余空间: ${Formatters.dataFromBytes(serverState.freeSpaceOnDisk)}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: foregroundColor,
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

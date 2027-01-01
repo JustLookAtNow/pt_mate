@@ -1,8 +1,11 @@
+import '../services/theme/pigeon_buttons.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/backup_service.dart';
 import '../services/storage/android_secure_storage_profile_resolver.dart';
 import '../services/storage/storage_service.dart';
+import '../widgets/pigeon_transitions.dart';
 import '../widgets/app_accent.dart';
 
 class LegacySecureStorageMigrationPage extends StatefulWidget {
@@ -97,7 +100,7 @@ class _LegacySecureStorageMigrationPageState
     if (exported == null || target == null) return;
     final plaintext = target == LegacyAndroidMigrationTarget.plaintext;
     final confirmed =
-        await showDialog<bool>(
+        await showPigeonDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
             title: Text(plaintext ? '确认改用明文存储' : '确认升级安全存储'),
@@ -135,7 +138,7 @@ class _LegacySecureStorageMigrationPageState
       );
       await (widget.performMigration ?? _performMigration)(preparation);
       if (mounted) {
-        await showDialog<void>(
+        await showPigeonDialog<void>(
           context: context,
           barrierDismissible: false,
           builder: (dialogContext) => AlertDialog(
@@ -177,7 +180,7 @@ class _LegacySecureStorageMigrationPageState
 
   Future<void> _confirmDiscard() async {
     final confirmed =
-        await showDialog<bool>(
+        await showPigeonDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
             title: const Text('确认永久放弃旧数据'),
@@ -188,10 +191,7 @@ class _LegacySecureStorageMigrationPageState
                 child: const Text('取消'),
               ),
               FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(dialogContext).colorScheme.error,
-                  foregroundColor: Theme.of(dialogContext).colorScheme.onError,
-                ),
+                style: PigeonButtons.destructive(dialogContext),
                 onPressed: () => Navigator.of(dialogContext).pop(true),
                 child: const Text('永久放弃'),
               ),

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/theme/app_tokens.dart';
+import '../services/theme/pigeon_motion.dart';
 import '../services/theme/theme_manager.dart';
 import '../utils/screen_utils.dart';
 
@@ -131,13 +132,15 @@ class PigeonHeader extends StatelessWidget implements PreferredSizeWidget {
             : 64.0;
         return Row(
           children: [
-            if (bounds.maxWidth > 85)
+            if (bounds.maxWidth > 85) ...[
               Image.asset(
                 'assets/pigeon/bird.webp',
                 width: birdSize,
                 cacheWidth: 240,
                 excludeFromSemantics: true,
               ),
+              if (bounds.maxWidth >= 145) SizedBox(width: desktop ? 8 : 6),
+            ],
             Expanded(
               child: SizedBox.expand(
                 child: Stack(
@@ -206,7 +209,7 @@ class PigeonHeader extends StatelessWidget implements PreferredSizeWidget {
       automaticallyImplyLeading:
           !desktop || ModalRoute.of(context)?.canPop == true,
       leading: leading,
-      leadingWidth: 44,
+      leadingWidth: 48,
       titleSpacing: desktop ? 16 : 0,
       toolbarHeight: 82,
       centerTitle: false,
@@ -252,17 +255,23 @@ class PigeonCheck extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: const BoxDecoration(
-      shape: BoxShape.circle,
-      color: PigeonPalette.gold,
-    ),
-    child: Icon(
-      Icons.check_rounded,
-      size: size * .82,
-      color: PigeonPalette.ink,
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    duration: PigeonMotion.duration(context, PigeonMotion.release),
+    curve: PigeonMotion.spring,
+    tween: Tween(begin: .64, end: 1),
+    builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+    child: Container(
+      width: size,
+      height: size,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        color: PigeonPalette.gold,
+      ),
+      child: Icon(
+        Icons.check_rounded,
+        size: size * .82,
+        color: PigeonPalette.ink,
+      ),
     ),
   );
 }

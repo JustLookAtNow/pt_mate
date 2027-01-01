@@ -1,3 +1,5 @@
+import '../services/theme/pigeon_buttons.dart';
+import '../widgets/pigeon_transitions.dart';
 import '../widgets/pigeon_notice.dart';
 
 import 'dart:io';
@@ -197,7 +199,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
   }
 
   Future<bool> _showRestoreConfirmDialog() async {
-    return await showDialog<bool>(
+    return await showPigeonDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('确认恢复备份'),
@@ -231,7 +233,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
   }
 
   Future<void> _showRestartDialog() async {
-    await showDialog(
+    await showPigeonDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
@@ -273,8 +275,6 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
     final TextEditingController remotePathController = TextEditingController(
       text: '/PTMate',
     );
-    final scrollController = ScrollController();
-    final errorKey = GlobalKey();
 
     void disposeControllers() {
       nameController.dispose();
@@ -282,7 +282,6 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       usernameController.dispose();
       passwordController.dispose();
       remotePathController.dispose();
-      scrollController.dispose();
     }
 
     if (_selectedConfig != null) {
@@ -301,7 +300,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
     bool isLoading = false;
     String? errorMessage;
 
-    final route = DialogRoute<void>(
+    final route = PigeonDialogRoute<void>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) {
@@ -316,23 +315,11 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
               errorMessage = message;
             });
             FocusScope.of(context).unfocus();
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!isDialogActive()) return;
-              final errorContext = errorKey.currentContext;
-              if (errorContext == null) return;
-              Scrollable.ensureVisible(
-                errorContext,
-                alignment: 1,
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeOut,
-              );
-            });
           }
 
           return AlertDialog(
             title: Text(_selectedConfig == null ? '添加WebDAV配置' : '编辑WebDAV配置'),
             content: SingleChildScrollView(
-              controller: scrollController,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -384,16 +371,20 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                       ],
                     ),
                   ],
-                  if (errorMessage != null) ...[
-                    const SizedBox(height: 16),
-                    PigeonNotice(
-                      key: errorKey,
-                      kind: NoticeKind.error,
-                      message: errorMessage!,
-                      onDismiss: () =>
-                          setDialogState(() => errorMessage = null),
-                    ),
-                  ],
+                  PigeonReveal(
+                    scrollIntoView: true,
+                    child: errorMessage == null
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 16),
+                            child: PigeonNotice(
+                              kind: NoticeKind.error,
+                              message: errorMessage!,
+                              onDismiss: () =>
+                                  setDialogState(() => errorMessage = null),
+                            ),
+                          ),
+                  ),
                 ],
               ),
             ),
@@ -637,7 +628,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
   ) async {
     List<Map<String, dynamic>> backupFiles = List.from(initialBackupFiles);
 
-    return await showDialog<String>(
+    return await showPigeonDialog<String>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) {
@@ -662,7 +653,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
 
                         Future<void> deleteAction() async {
                           final confirmDelete =
-                              await showDialog<bool>(
+                              await showPigeonDialog<bool>(
                                 context: context,
                                 builder: (context) => AlertDialog(
                                   title: const Text('确认删除'),
@@ -686,14 +677,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
                                     FilledButton(
                                       onPressed: () =>
                                           Navigator.of(context).pop(true),
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: Theme.of(context)
-                                            .colorScheme
-                                            .error,
-                                        foregroundColor: Theme.of(context)
-                                            .colorScheme
-                                            .onError,
-                                      ),
+                                      style: PigeonButtons.destructive(context),
                                       child: const Text('删除'),
                                     ),
                                   ],
@@ -992,23 +976,31 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
             ),
 
             // WebDAV状态显示
-            if (_webdavStatusMessage != null) ...[
-              const SizedBox(height: 16),
-              if (_isWebDAVLoading)
-                ListTile(
-                  leading: const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  title: Text(_webdavStatusMessage!),
-                )
-              else
-                PigeonNotice(
-                  kind: _isWebDAVError ? NoticeKind.error : NoticeKind.success,
-                  message: _webdavStatusMessage!,
-                  onDismiss: () => setState(() => _webdavStatusMessage = null),
-                ),
-            ],
+            PigeonReveal(
+              child: _webdavStatusMessage == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: _isWebDAVLoading
+                          ? ListTile(
+                              leading: const SizedBox.square(
+                                dimension: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              title: Text(_webdavStatusMessage!),
+                            )
+                          : PigeonNotice(
+                              kind: _isWebDAVError
+                                  ? NoticeKind.error
+                                  : NoticeKind.success,
+                              message: _webdavStatusMessage!,
+                              onDismiss: () =>
+                                  setState(() => _webdavStatusMessage = null),
+                            ),
+                    ),
+            ),
 
             const SizedBox(height: 32),
 
@@ -1061,23 +1053,31 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
             ),
 
             // 状态显示
-            if (_statusMessage != null) ...[
-              const SizedBox(height: 24),
-              if (_isLoading)
-                ListTile(
-                  leading: const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  title: Text(_statusMessage!),
-                )
-              else
-                PigeonNotice(
-                  kind: _isError ? NoticeKind.error : NoticeKind.success,
-                  message: _statusMessage!,
-                  onDismiss: () => setState(() => _statusMessage = null),
-                ),
-            ],
+            PigeonReveal(
+              child: _statusMessage == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 24),
+                      child: _isLoading
+                          ? ListTile(
+                              leading: const SizedBox.square(
+                                dimension: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              title: Text(_statusMessage!),
+                            )
+                          : PigeonNotice(
+                              kind: _isError
+                                  ? NoticeKind.error
+                                  : NoticeKind.success,
+                              message: _statusMessage!,
+                              onDismiss: () =>
+                                  setState(() => _statusMessage = null),
+                            ),
+                    ),
+            ),
           ],
         ),
       ),

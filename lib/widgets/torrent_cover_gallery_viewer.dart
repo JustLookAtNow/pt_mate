@@ -2,6 +2,10 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../services/theme/app_tokens.dart';
+import '../services/theme/pigeon_motion.dart';
+import 'pigeon_transitions.dart';
+import 'pigeon_zoom_view.dart';
 import 'torrent_cover_caption.dart';
 
 class TorrentCoverActions {
@@ -80,8 +84,6 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
   /// 位移小于该值时改用速度方向判断翻页方向。
   static const double _swipeDirectionDeadZone = 20;
 
-  final TransformationController _transformationController =
-      TransformationController();
   final FocusNode _focusNode = FocusNode();
 
   late int _position;
@@ -105,7 +107,6 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
     super.initState();
     _position = widget.initialIndex;
     _focusNode.requestFocus();
-    _transformationController.addListener(_handleTransformChanged);
     _imageData = widget.initialImageData;
     if (_imageData == null) {
       _loadCurrent();
@@ -118,21 +119,7 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
   @override
   void dispose() {
     _focusNode.dispose();
-    _transformationController.removeListener(_handleTransformChanged);
-    _transformationController.dispose();
     super.dispose();
-  }
-
-  /// 变换状态变化时刷新：只有回到原始尺寸才重新允许滑动翻页。
-  void _handleTransformChanged() {
-    final transformed =
-        (_transformationController.value.getMaxScaleOnAxis() - 1).abs() > 0.001;
-    if (!mounted || transformed == _isTransformed) return;
-    setState(() => _isTransformed = transformed);
-  }
-
-  void _resetZoom() {
-    _transformationController.value = Matrix4.identity();
   }
 
   Future<void> _fetch(int position, {required bool silent}) async {
@@ -183,7 +170,6 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
     setState(() {
       _position = position;
     });
-    _resetZoom();
     _loadCurrent();
     widget.onPageChanged?.call(position);
   }
@@ -303,24 +289,6 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
     }
   }
 
-  void _onDoubleTapAt(Offset position) {
-    if (_isTransformed) {
-      _resetZoom();
-    } else {
-      const double scale = 2.0;
-      final Matrix4 matrix = Matrix4.identity()
-        ..setEntry(0, 3, -position.dx)
-        ..setEntry(1, 3, -position.dy);
-      final Matrix4 scaleMatrix = Matrix4.identity()
-        ..setEntry(0, 0, scale)
-        ..setEntry(1, 1, scale);
-      final Matrix4 translateBack = Matrix4.identity()
-        ..setEntry(0, 3, position.dx)
-        ..setEntry(1, 3, position.dy);
-      _transformationController.value = translateBack * scaleMatrix * matrix;
-    }
-  }
-
   Future<void> _runAction(Future<void> Function() action) async {
     final operation = action();
     if (mounted) setState(() {});
@@ -361,21 +329,23 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
                         // 半透明遮罩，点击任意空白处关闭
                         const ColoredBox(color: Colors.black54),
                         Center(
-                          child: GestureDetector(
-                            onDoubleTapDown: (details) =>
-                                _onDoubleTapAt(details.localPosition),
-                            child: InteractiveViewer(
-                              transformationController:
-                                  _transformationController,
-                              panEnabled: _isTransformed,
-                              minScale: 0.5,
-                              maxScale: 5.0,
-                              boundaryMargin: const EdgeInsets.all(
-                                double.infinity,
+                          child: PigeonZoomView(
+                            page: _position,
+                            onZoomChanged: (zoomed) => _isTransformed = zoomed,
+                            child: AnimatedSwitcher(
+                              duration: PigeonMotion.duration(
+                                context,
+                                PigeonMotion.release,
                               ),
-                              constrained: true,
-                              clipBehavior: Clip.none,
-                              child: _buildImage(),
+                              reverseDuration: PigeonMotion.duration(
+                                context,
+                                PigeonMotion.exit,
+                              ),
+                              switchInCurve: PigeonMotion.easeOut,
+                              child: KeyedSubtree(
+                                key: ValueKey((_position, _isLoading)),
+                                child: _buildImage(),
+                              ),
                             ),
                           ),
                         ),
@@ -383,7 +353,7 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
                           Align(
                             alignment: Alignment.centerLeft,
                             child: _NavButton(
-                              icon: Icons.chevron_left,
+                              icon: Icons.chevron_left_rounded,
                               tooltip: '上一个',
                               onPressed: _goPrev,
                             ),
@@ -406,7 +376,7 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
                                     ),
                                   )
                                 : _NavButton(
-                                    icon: Icons.chevron_right,
+                                    icon: Icons.chevron_right_rounded,
                                     tooltip: '下一个',
                                     onPressed: _goNext,
                                   ),
@@ -438,11 +408,16 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (actions.supportsCollection)
-                              _ActionButton(
-                                icon: actions.collected
-                                    ? Icons.favorite
-                                    : Icons.favorite_border,
-                                label: actions.collected ? '取消收藏' : '收藏',
+                              OutlinedButton.icon(
+                                icon: PigeonAnimatedIcon(
+                                  actions.collected
+                                      ? Icons.favorite
+                                      : Icons.favorite_border,
+                                  color: actions.onCollection == null
+                                      ? null
+                                      : context.semanticColors.favorite,
+                                ),
+                                label: Text(actions.collected ? '取消收藏' : '收藏'),
                                 onPressed: actions.onCollection == null
                                     ? null
                                     : () => _runAction(actions.onCollection!),
@@ -451,9 +426,9 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
                                 actions.supportsDownload)
                               const SizedBox(width: 16),
                             if (actions.supportsDownload)
-                              _ActionButton(
-                                icon: Icons.download_outlined,
-                                label: '下载',
+                              FilledButton.icon(
+                                icon: const Icon(Icons.download_outlined),
+                                label: const Text('下载'),
                                 onPressed: actions.onDownload == null
                                     ? null
                                     : () => _runAction(actions.onDownload!),
@@ -493,27 +468,6 @@ class _TorrentCoverGalleryViewerState extends State<TorrentCoverGalleryViewer> {
       errorBuilder: (context, error, stack) => const Center(
         child: Text('图片加载失败', style: TextStyle(color: Colors.white)),
       ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback? onPressed;
-
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return FilledButton.tonalIcon(
-      onPressed: onPressed,
-      icon: Icon(icon),
-      label: Text(label),
     );
   }
 }

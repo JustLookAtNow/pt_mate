@@ -2,20 +2,16 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../services/theme/pigeon_motion.dart';
 import '../widgets/pigeon_notice.dart';
 import 'screen_utils.dart';
 
 class NotificationHelper {
-  static const Duration _showAnimationDuration = Duration(milliseconds: 220);
-  static const Duration _hideAnimationDuration = Duration(milliseconds: 180);
   // 64 logical pixels at 160 dpi is roughly one centimetre.
   static const double _mobileLift = 64;
   static const double _maxWidth = 520;
 
-  static OverlayEntry? _currentEntry;
-  static _NotificationHandle? _currentHandle;
-  static Timer? _autoDismissTimer;
-  static int _notificationVersion = 0;
+  static _NotificationHandle? _current;
 
   static void showInfo(
     BuildContext context,
@@ -82,156 +78,94 @@ class NotificationHelper {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null || !overlay.mounted) return;
 
-    final version = ++_notificationVersion;
-    _removeCurrent(immediately: true);
-
-    final handle = _NotificationHandle();
-    late final OverlayEntry entry;
-    entry = OverlayEntry(
-      builder: (overlayContext) {
-        return _NotificationOverlay(
-          handle: handle,
-          message: message,
-          kind: kind,
-          detail: detail,
-          action: action == null
-              ? null
-              : (
-                  label: action.label,
-                  onPressed: () {
-                    if (context.mounted) action.onPressed();
-                  },
-                ),
-          onHidden: () {
-            if (!identical(_currentEntry, entry)) {
-              _removeEntry(entry);
-              return;
-            }
-
-            _autoDismissTimer?.cancel();
-            _autoDismissTimer = null;
-            _currentHandle = null;
-            _currentEntry = null;
-            _removeEntry(entry);
-          },
-        );
+    var handle = _current;
+    if (handle == null || handle.overlay != overlay) {
+      handle?.remove();
+      _current = handle = _NotificationHandle(overlay);
+    }
+    final current = handle;
+    current.timer?.cancel();
+    current.child = _NotificationOverlay(
+      handle: current,
+      message: message,
+      kind: kind,
+      detail: detail,
+      action: action == null
+          ? null
+          : (
+              label: action.label,
+              onPressed: () {
+                if (context.mounted) action.onPressed();
+              },
+            ),
+      onHidden: () {
+        if (_current != current) return;
+        _current = null;
+        current.remove();
       },
     );
 
-    _currentEntry = entry;
-    _currentHandle = handle;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_notificationVersion != version) return;
-      if (!overlay.mounted) {
-        _clearIfCurrent(entry);
-        return;
-      }
-
-      try {
-        overlay.insert(entry);
-      } catch (_) {
-        _clearIfCurrent(entry);
-        return;
-      }
-
-      if (_notificationVersion != version) {
-        _removeEntry(entry);
-        return;
-      }
-
-      _autoDismissTimer?.cancel();
-      final timeout =
-          duration ??
-          Duration(
-            seconds: action != null
-                ? 8
-                : kind == NoticeKind.error || kind == NoticeKind.warning
-                ? 4
-                : 3,
-          );
-      _autoDismissTimer = Timer(timeout, () {
-        if (_notificationVersion != version) return;
-        _dismissCurrent();
+    final timeout =
+        duration ??
+        Duration(
+          seconds: action != null
+              ? 8
+              : kind == NoticeKind.error || kind == NoticeKind.warning
+              ? 4
+              : 3,
+        );
+    void startTimer() {
+      current.timer = Timer(timeout, () {
+        final dismiss = current.dismiss;
+        if (dismiss == null) {
+          current.child.onHidden();
+        } else {
+          dismiss();
+        }
       });
+    }
+
+    // 在同一浮层中更新内容，保留正在播放的动画。
+    if (current.inserted) {
+      current.entry.markNeedsBuild();
+      startTimer();
+      return;
+    }
+    final child = current.child;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_current != current || current.child != child) return;
+      if (!overlay.mounted) {
+        child.onHidden();
+        return;
+      }
+      overlay.insert(current.entry);
+      current.inserted = true;
+      startTimer();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  static void _dismissCurrent() {
-    _autoDismissTimer?.cancel();
-    _autoDismissTimer = null;
-
-    final entry = _currentEntry;
-    final handle = _currentHandle;
-    if (entry != null && (handle == null || !handle.isAttached)) {
-      _currentEntry = null;
-      _currentHandle = null;
-      _removeEntry(entry);
-      return;
-    }
-
-    handle?.dismiss();
-  }
-
-  static void _removeCurrent({required bool immediately}) {
-    _autoDismissTimer?.cancel();
-    _autoDismissTimer = null;
-
-    final entry = _currentEntry;
-    final handle = _currentHandle;
-    _currentEntry = null;
-    _currentHandle = null;
-
-    if (entry == null) return;
-
-    if (immediately) {
-      handle?.detach();
-      _removeEntry(entry);
-      return;
-    }
-
-    handle?.dismiss();
-  }
-
-  static void _removeEntry(OverlayEntry entry) {
-    try {
-      entry.remove();
-    } catch (_) {
-      // OverlayEntry might not have been inserted yet.
-    }
-  }
-
-  static void _clearIfCurrent(OverlayEntry entry) {
-    if (!identical(_currentEntry, entry)) return;
-    _autoDismissTimer?.cancel();
-    _autoDismissTimer = null;
-    _currentHandle = null;
-    _currentEntry = null;
-  }
-
   @visibleForTesting
   static void resetForTest() {
-    _notificationVersion++;
-    _removeCurrent(immediately: true);
+    _current?.remove();
+    _current = null;
   }
 }
 
 class _NotificationHandle {
-  Future<void> Function()? _dismiss;
+  _NotificationHandle(this.overlay);
 
-  void attach(Future<void> Function() dismiss) {
-    _dismiss = dismiss;
-  }
+  final OverlayState overlay;
+  late final entry = OverlayEntry(builder: (_) => child);
+  late _NotificationOverlay child;
+  bool inserted = false;
+  Timer? timer;
+  VoidCallback? dismiss;
 
-  void detach() {
-    _dismiss = null;
-  }
-
-  bool get isAttached => _dismiss != null;
-
-  void dismiss() {
-    _dismiss?.call();
+  void remove() {
+    timer?.cancel();
+    if (inserted) entry.remove();
+    entry.dispose();
   }
 }
 
@@ -259,65 +193,67 @@ class _NotificationOverlay extends StatefulWidget {
 class _NotificationOverlayState extends State<_NotificationOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  late final Animation<double> _opacity;
-  late final Animation<Offset> _slide;
   bool _isDismissing = false;
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: NotificationHelper._showAnimationDuration,
-      reverseDuration: NotificationHelper._hideAnimationDuration,
+      duration: PigeonMotion.enter,
+      reverseDuration: PigeonMotion.exit,
     );
-    _opacity = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
-    );
-    _slide = Tween<Offset>(begin: const Offset(0, -0.12), end: Offset.zero)
-        .animate(
-          CurvedAnimation(
-            parent: _controller,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          ),
-        );
+    widget.handle.dismiss = _dismiss;
+  }
 
-    widget.handle.attach(_dismiss);
-    _controller.forward();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (PigeonMotion.reduced(context)) {
+      _controller.value = _isDismissing ? 0 : 1;
+      if (_isDismissing) _finishDismiss();
+    } else if (!_started) {
+      _controller.animateTo(1, curve: PigeonMotion.easeOut);
+    }
+    _started = true;
   }
 
   @override
   void didUpdateWidget(covariant _NotificationOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.handle, widget.handle)) {
-      oldWidget.handle.detach();
-      widget.handle.attach(_dismiss);
+    if (_isDismissing) {
+      _isDismissing = false;
+      if (PigeonMotion.reduced(context)) {
+        _controller.value = 1;
+      } else {
+        _controller.animateTo(1, curve: PigeonMotion.easeOut);
+      }
     }
   }
 
-  Future<void> _dismiss() async {
-    if (_isDismissing) return;
-    _isDismissing = true;
-    widget.handle.detach();
+  bool get _current => mounted && widget.handle.child == widget;
 
-    if (_controller.status != AnimationStatus.dismissed) {
-      try {
-        await _controller.reverse();
-      } on TickerCanceled {
-        return;
-      }
+  void _finishDismiss() {
+    if (_current && _isDismissing) widget.onHidden();
+  }
+
+  void _dismiss() {
+    if (!_current || _isDismissing) return;
+    widget.handle.timer?.cancel();
+    setState(() => _isDismissing = true);
+    if (PigeonMotion.reduced(context)) {
+      _finishDismiss();
+      return;
     }
-
-    if (!mounted) return;
-    widget.onHidden();
+    _controller
+        .animateBack(0, curve: PigeonMotion.easeIn)
+        .then((_) => _finishDismiss());
   }
 
   @override
   void dispose() {
-    widget.handle.detach();
+    widget.handle.dismiss = null;
     _controller.dispose();
     super.dispose();
   }
@@ -329,7 +265,8 @@ class _NotificationOverlayState extends State<_NotificationOverlay>
         !desktop &&
         (widget.kind == NoticeKind.info || widget.kind == NoticeKind.success);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final action = widget.action;
+    final notice = widget;
+    final action = notice.action;
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -345,27 +282,40 @@ class _NotificationOverlayState extends State<_NotificationOverlay>
               maxWidth: NotificationHelper._maxWidth,
             ),
             child: FadeTransition(
-              opacity: _opacity,
+              opacity: _controller,
               child: SlideTransition(
-                position: _slide,
+                position: Tween<Offset>(
+                  begin: Offset(0, bottom ? 0.24 : -0.24),
+                  end: Offset.zero,
+                ).animate(_controller),
                 child: SingleChildScrollView(
                   primary: false,
                   clipBehavior: Clip.none,
-                  child: PigeonNotice(
-                    kind: widget.kind,
-                    message: widget.message,
-                    detail: widget.detail,
-                    onDismiss: _dismiss,
-                    action: action == null
-                        ? null
-                        : (
-                            label: action.label,
-                            onPressed: () {
-                              if (_isDismissing) return;
-                              unawaited(_dismiss());
-                              action.onPressed();
-                            },
-                          ),
+                  child: IgnorePointer(
+                    ignoring: _isDismissing,
+                    child: PigeonNotice(
+                      key: ObjectKey(notice),
+                      kind: widget.kind,
+                      message: widget.message,
+                      detail: widget.detail,
+                      onDismiss: () {
+                        if (widget == notice) _dismiss();
+                      },
+                      action: action == null
+                          ? null
+                          : (
+                              label: action.label,
+                              onPressed: () {
+                                if (!_current ||
+                                    widget != notice ||
+                                    _isDismissing) {
+                                  return;
+                                }
+                                _dismiss();
+                                action.onPressed();
+                              },
+                            ),
+                    ),
                   ),
                 ),
               ),

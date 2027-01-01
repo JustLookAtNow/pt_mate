@@ -5,11 +5,14 @@ import '../services/downloader/downloader_config.dart';
 import '../services/downloader/downloader_service.dart';
 import '../services/local_download_service.dart';
 import '../pages/downloader_settings_page.dart';
+import '../services/theme/pigeon_motion.dart';
 import '../services/theme/app_tokens.dart';
 import '../utils/downloader_utils.dart';
 import '../utils/screen_utils.dart';
+import 'pigeon_transitions.dart';
 import 'pigeon_dropdown.dart';
 import 'pigeon_notice.dart';
+import 'pigeon_mode_selector.dart';
 import 'pigeon_search_field.dart';
 
 class TorrentDownloadDialog extends StatefulWidget {
@@ -30,16 +33,18 @@ class TorrentDownloadDialog extends StatefulWidget {
 
   Future<Map<String, dynamic>?> show(BuildContext context) {
     if (ScreenUtils.isLargeScreen(context)) {
-      return showDialog<Map<String, dynamic>>(
+      return showPigeonDialog<Map<String, dynamic>>(
         context: context,
         builder: (_) => this,
       );
     }
     return showModalBottomSheet<Map<String, dynamic>>(
       context: context,
+      sheetAnimationStyle: PigeonMotion.sheet(context),
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(),
       builder: (_) => this,
     );
   }
@@ -301,7 +306,7 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
     final padding = wide ? 24.0 : 18.0;
     final submit = FilledButton.icon(
       onPressed: _downloadToLocal || _selectedClient != null ? _onSubmit : null,
-      icon: const Icon(Icons.file_download_outlined),
+      icon: const Icon(Icons.download_outlined),
       label: Text(
         _downloadToLocal
             ? (batch ? '批量保存到本地' : '下载到本地')
@@ -376,130 +381,141 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
         Flexible(
           child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(padding, 4, padding, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!batch && widget.torrentName != null) ...[
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 32,
-                        height: 40,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Icon(
-                              Icons.insert_drive_file_rounded,
-                              size: 38,
-                              color: colors.surfaceContainerLow,
-                              shadows: const [
-                                Shadow(
-                                  color: Colors.black26,
-                                  blurRadius: 5,
-                                  offset: Offset(0, 2),
+            child: AnimatedSize(
+              duration: PigeonMotion.duration(context, PigeonMotion.enter),
+              curve: PigeonMotion.easeOut,
+              alignment: Alignment.topCenter,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!batch && widget.torrentName != null) ...[
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 32,
+                          height: 40,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Icon(
+                                Icons.insert_drive_file_rounded,
+                                size: 38,
+                                color: colors.surfaceContainerLow,
+                                shadows: const [
+                                  Shadow(
+                                    color: Colors.black26,
+                                    blurRadius: 5,
+                                    offset: Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              const Padding(
+                                padding: EdgeInsets.only(top: 6),
+                                child: Icon(
+                                  Icons.arrow_downward_rounded,
+                                  size: 19,
+                                  color: PigeonPalette.orange,
                                 ),
-                              ],
-                            ),
-                            const Padding(
-                              padding: EdgeInsets.only(top: 6),
-                              child: Icon(
-                                Icons.arrow_downward_rounded,
-                                size: 19,
-                                color: PigeonPalette.orange,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Tooltip(
+                            message: widget.torrentName!,
+                            child: Text(
+                              widget.torrentName!,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Tooltip(
-                          message: widget.torrentName!,
-                          child: Text(
-                            widget.torrentName!,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  if (widget.includesPigGo) ...[
+                    const Text('猪猪网 API 不显示费用。下载收费种可能扣除站内积分，请先在猪猪网核对。'),
+                    const SizedBox(height: 12),
+                  ],
+                  PigeonReveal(
+                    child: _error == null
+                        ? null
+                        : PigeonNotice(
+                            kind: NoticeKind.error,
+                            message: _error!,
+                            onDismiss: () => setState(() => _error = null),
+                          ),
+                  ),
+                  PigeonModeSelector<bool>(
+                    value: _downloadToLocal,
+                    first: const (
+                      key: null,
+                      value: false,
+                      label: '发送到下载器',
+                      icon: Icons.cloud_upload_outlined,
+                    ),
+                    second: const (
+                      key: null,
+                      value: true,
+                      label: '下载到本地',
+                      icon: Icons.save_outlined,
+                    ),
+                    onChanged: _setDownloadToLocal,
                   ),
                   const SizedBox(height: 14),
-                ],
-                if (widget.includesPigGo) ...[
-                  const Text('猪猪网 API 不显示费用。下载收费种可能扣除站内积分，请先在猪猪网核对。'),
-                  const SizedBox(height: 12),
-                ],
-                if (_error != null)
-                  PigeonNotice(
-                    kind: NoticeKind.error,
-                    message: _error!,
-                    onDismiss: () => setState(() => _error = null),
-                  ),
-                Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: ShapeDecoration(
-                    shape: const StadiumBorder(),
-                    color: colors.onSurface.withValues(alpha: .065),
-                  ),
-                  child: IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [_mode(false), _mode(true)],
+                  if (_downloadToLocal) ...[
+                    Text(
+                      batch
+                          ? '将保存 ${widget.itemCount} 个种子文件到 $_localDownloadPath。'
+                          : '将保存种子文件到 $_localDownloadPath。',
                     ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                if (_downloadToLocal) ...[
-                  Text(
-                    batch
-                        ? '将保存 ${widget.itemCount} 个种子文件到 $_localDownloadPath。'
-                        : '将保存种子文件到 $_localDownloadPath。',
-                  ),
-                  const SizedBox(height: 6),
-                  Text(_localDownloadHint, style: theme.textTheme.bodySmall),
-                ] else if (_clients.isEmpty)
-                  TextButton(
-                    onPressed: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const DownloaderSettingsPage(),
-                        ),
-                      );
-                      if (mounted) await _loadClients();
-                    },
-                    child: const Text('配置下载器'),
-                  )
-                else if (wide)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.only(right: 16),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              right: BorderSide(color: colors.outlineVariant),
-                            ),
+                    const SizedBox(height: 6),
+                    Text(_localDownloadHint, style: theme.textTheme.bodySmall),
+                  ] else if (_clients.isEmpty)
+                    TextButton(
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const DownloaderSettingsPage(),
                           ),
-                          child: _destination(),
+                        );
+                        if (mounted) await _loadClients();
+                      },
+                      child: const Text('配置下载器'),
+                    )
+                  else if (wide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.only(right: 16),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                right: BorderSide(color: colors.outlineVariant),
+                              ),
+                            ),
+                            child: _destination(),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(child: _options(wide)),
-                    ],
-                  )
-                else ...[
-                  _destination(),
-                  const SizedBox(height: 8),
-                  _options(wide),
+                        const SizedBox(width: 16),
+                        Expanded(child: _options(wide)),
+                      ],
+                    )
+                  else ...[
+                    _destination(),
+                    const SizedBox(height: 8),
+                    _options(wide),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -526,9 +542,13 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
     if (wide) {
       return Dialog(
         backgroundColor: theme.scaffoldBackgroundColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        child: SizedBox(width: _downloadToLocal ? 540 : 840, child: panel),
+        child: AnimatedContainer(
+          width: _downloadToLocal ? 540 : 840,
+          duration: PigeonMotion.duration(context, PigeonMotion.enter),
+          curve: PigeonMotion.easeOut,
+          child: panel,
+        ),
       );
     }
     return Padding(
@@ -538,52 +558,9 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
         heightFactor: 1,
         child: Material(
           color: theme.scaffoldBackgroundColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+          shape: theme.bottomSheetTheme.shape,
+          clipBehavior: Clip.antiAlias,
           child: SafeArea(top: false, child: panel),
-        ),
-      ),
-    );
-  }
-
-  Widget _mode(bool local) {
-    final selected = local == _downloadToLocal;
-    final foreground = selected
-        ? PigeonPalette.ink
-        : Theme.of(context).colorScheme.onSurfaceVariant;
-    return Expanded(
-      child: Semantics(
-        selected: selected,
-        button: true,
-        child: Material(
-          shape: const StadiumBorder(),
-          color: selected ? PigeonPalette.gold : Colors.transparent,
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: () => _setDownloadToLocal(local),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    local ? Icons.save_outlined : Icons.cloud_upload_outlined,
-                    color: foreground,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      local ? '下载到本地' : '发送到下载器',
-                      style: TextStyle(
-                        color: foreground,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );
@@ -777,7 +754,7 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
                   : IconButton(
                       tooltip: '选择已有路径',
                       onPressed: toggle,
-                      icon: Icon(
+                      icon: PigeonAnimatedIcon(
                         open ? Icons.expand_less : Icons.folder_open_outlined,
                       ),
                     ),
@@ -823,18 +800,24 @@ class _TorrentDownloadDialogState extends State<TorrentDownloadDialog> {
           ],
         ),
         const SizedBox(height: 6),
-        if (expanded && _tags.isNotEmpty) ...[
-          PigeonSearchField(
-            controller: _tagSearch,
-            hint: '搜索标签',
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 8),
-        ],
+        PigeonReveal(
+          child: expanded && _tags.isNotEmpty
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: PigeonSearchField(
+                    controller: _tagSearch,
+                    hint: '搜索标签',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                )
+              : null,
+        ),
         if (tags.isEmpty)
           Text(_tags.isEmpty ? '暂无可用标签' : '无匹配标签')
         else
-          ConstrainedBox(
+          AnimatedContainer(
+            duration: PigeonMotion.duration(context, PigeonMotion.release),
+            curve: PigeonMotion.easeOut,
             constraints: BoxConstraints(maxHeight: expanded ? 196 : 96),
             child: SingleChildScrollView(
               primary: false,
