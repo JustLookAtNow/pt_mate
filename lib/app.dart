@@ -24,6 +24,7 @@ import 'services/api/api_service.dart';
 import 'services/image_http_client.dart';
 import 'services/settings/display_settings_manager.dart';
 import 'services/storage/storage_service.dart';
+import 'services/theme/pigeon_buttons.dart';
 import 'services/theme/theme_manager.dart';
 import 'services/backup_service.dart';
 import 'services/webdav_service.dart';
@@ -40,6 +41,8 @@ import 'services/local_download_service.dart';
 import 'services/downloader/single_download_flow.dart';
 
 import 'pages/server_settings_page.dart';
+import 'widgets/pigeon_selection_bar.dart';
+import 'widgets/pigeon_transitions.dart';
 import 'widgets/pigeon.dart';
 import 'widgets/pigeon_floating_actions.dart';
 import 'widgets/qb_speed_indicator.dart';
@@ -1338,64 +1341,12 @@ class _HomePageState extends State<HomePage>
       'upload': '按上传量排序',
       'download': '按下载量排序',
     };
-    final isSorted = _sortBy != 'none';
-    const foreground = PigeonPalette.ink;
-    return PopupMenuButton<String>(
+    return PigeonSortButton(
       key: const ValueKey('home-feed-sort'),
+      options: options,
+      selected: _sortBy,
+      ascending: _sortAscending,
       onSelected: _onSortSelected,
-      tooltip: '排序',
-      child: Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xffffbb50), Color(0xffff861a)],
-          ),
-          border: Border.all(color: isSorted ? foreground : Colors.white54),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x44b05a00),
-              offset: Offset(0, 3),
-              blurRadius: 6,
-            ),
-          ],
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              isSorted
-                  ? (_sortAscending ? Icons.arrow_upward : Icons.arrow_downward)
-                  : Icons.sort,
-              color: foreground,
-              size: 20,
-            ),
-            const SizedBox(width: 6),
-            const Text(
-              '排序',
-              style: TextStyle(color: foreground, fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-      ),
-      itemBuilder: (context) => [
-        for (final option in options.entries)
-          PopupMenuItem<String>(
-            value: option.key,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: PigeonSortOption(
-              selected: _sortBy == option.key,
-              label: option.value,
-              icon: option.key == 'none'
-                  ? Icons.clear
-                  : _sortBy == option.key && _sortAscending
-                  ? Icons.arrow_upward
-                  : Icons.arrow_downward,
-            ),
-          ),
-      ],
     );
   }
 
@@ -1432,10 +1383,12 @@ class _HomePageState extends State<HomePage>
           backgroundColor: PigeonPalette.gold,
           foregroundColor: PigeonPalette.ink,
           textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-          elevation: 2,
+          minimumSize: const Size(0, 44),
+          visualDensity: VisualDensity.standard,
+          tapTargetSize: MaterialTapTargetSize.padded,
           shadowColor: const Color(0x779f6815),
           shape: const StadiumBorder(),
-        ),
+        ).copyWith(elevation: PigeonButtons.elevation(2)),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1461,15 +1414,21 @@ class _HomePageState extends State<HomePage>
           setState(() => _onlyFavorites = !_onlyFavorites);
           _submitSearch();
         },
-        icon: Icon(
+        icon: PigeonAnimatedIcon(
           _onlyFavorites ? Icons.favorite : Icons.favorite_border,
-          color: const Color(0xffff661a),
+          color: context.semanticColors.favorite,
           size: 17,
         ),
         label: const Text('收藏'),
         style: OutlinedButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          backgroundColor: _onlyFavorites ? colors.secondaryContainer : null,
+          backgroundColor: _onlyFavorites
+              ? Color.lerp(
+                  colors.surfaceContainerLowest,
+                  PigeonPalette.gold,
+                  .23,
+                )
+              : null,
           side: BorderSide(color: colors.outlineVariant),
         ),
       ),
@@ -1744,7 +1703,7 @@ class _HomePageState extends State<HomePage>
     final initialPosition = coverIndices.indexOf(listIndex);
     if (initialPosition == -1) return;
 
-    showDialog(
+    showPigeonDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.7),
       builder: (dialogContext) {
@@ -1920,7 +1879,7 @@ class _HomePageState extends State<HomePage>
     } catch (e) {
       if (mounted) {
         if (e.toString().contains('NEED_PURCHASE')) {
-          showDialog(
+          showPigeonDialog(
             context: context,
             builder: (dialogContext) => AlertDialog(
               title: const Text('需要购买'),
@@ -1986,7 +1945,7 @@ class _HomePageState extends State<HomePage>
       var configs = await _loadActiveSearchConfigs();
       if (!mounted) return;
       final provider = context.read<AggregateSearchProvider>();
-      final result = await showDialog<HomeSearchRequest>(
+      final result = await showPigeonDialog<HomeSearchRequest>(
         context: context,
         builder: (context) => HomeSearchDialog(
           autofocus: autofocus,
@@ -2354,7 +2313,7 @@ class _HomePageState extends State<HomePage>
             appBar: appBar,
             desktopAppBar: appBar,
             body: trackFloatingActions(
-              IndexedStack(
+              PigeonPageStack(
                 index: _isAggregateMode ? 1 : 0,
                 children: [
                   _buildCurrentSiteBody(showCoverSetting),
@@ -2383,7 +2342,7 @@ class _HomePageState extends State<HomePage>
                 ],
               ),
             ),
-            floatingActionButton: showFloatingActions ? actions : null,
+            floatingActionButton: floatingActions(actions),
             floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
           ),
         );
@@ -2410,7 +2369,7 @@ class _HomePageState extends State<HomePage>
             _isAggregateMode ? 'home-search-fab' : 'home-feed-search',
           ),
           label: '搜索',
-          icon: Icons.search,
+          icon: Icons.search_rounded,
           fill: PigeonPalette.orange,
           onPressed: _isAggregateMode && !_aggregateSearchAvailable
               ? null
@@ -2506,19 +2465,25 @@ class _HomePageState extends State<HomePage>
               ),
             ),
           ),
-        if (_loading) const LinearProgressIndicator(),
-        if (_error case final issue?)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: PigeonNotice(
-              kind: issue.kind,
-              message: issue.title,
-              detail: issue.detail,
-              action: issue.action,
-              onDismiss: () => setState(() => _error = null),
+        PigeonReveal(child: _loading ? const LinearProgressIndicator() : null),
+        PigeonReveal(
+          child: switch (_error) {
+            null => null,
+            final issue => Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: PigeonNotice(
+                kind: issue.kind,
+                message: issue.title,
+                detail: issue.detail,
+                action: issue.action,
+                onDismiss: () => setState(() => _error = null),
+              ),
             ),
-          ),
-        if (_batchProgress != null) _buildBatchProgressCard(),
+          },
+        ),
+        PigeonReveal(
+          child: _batchProgress == null ? null : _buildBatchProgressCard(),
+        ),
         Expanded(
           child: _currentSite == null
               ? Center(
@@ -2561,7 +2526,7 @@ class _HomePageState extends State<HomePage>
                               ),
                             );
                           },
-                          icon: const Icon(Icons.add),
+                          icon: const Icon(Icons.add_rounded),
                           label: const Text('配置站点'),
                         ),
                       ],
@@ -2674,162 +2639,81 @@ class _HomePageState extends State<HomePage>
                     final rowCount = twoColumns
                         ? (filteredItems.length + 1) ~/ 2
                         : filteredItems.length;
-                    return RefreshIndicator(
-                      onRefresh: () => _search(reset: true),
-                      child: Listener(
-                        onPointerMove: _onPointerMove,
-                        onPointerUp: _onPointerUp,
-                        child: ListView.builder(
-                          key: _listKey,
-                          controller: _scrollCtrl,
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: EdgeInsets.only(
-                            bottom: PigeonFloatingActions.bottomClearance(
-                              context,
-                              2,
+                    return PigeonFadeIn(
+                      child: RefreshIndicator(
+                        onRefresh: () => _search(reset: true),
+                        child: Listener(
+                          onPointerMove: _onPointerMove,
+                          onPointerUp: _onPointerUp,
+                          child: ListView.builder(
+                            key: _listKey,
+                            controller: _scrollCtrl,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            padding: EdgeInsets.only(
+                              bottom: PigeonFloatingActions.bottomClearance(
+                                context,
+                                2,
+                              ),
                             ),
-                          ),
-                          itemCount: rowCount + (_hasMore ? 1 : 0),
-                          itemBuilder: (context, row) {
-                            if (row == rowCount) {
-                              return const Padding(
-                                padding: EdgeInsets.all(16.0),
-                                child: Center(
-                                  child: SizedBox(
-                                    width: 24,
-                                    height: 24,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
+                            itemCount: rowCount + (_hasMore ? 1 : 0),
+                            itemBuilder: (context, row) {
+                              if (row == rowCount) {
+                                return const Padding(
+                                  padding: EdgeInsets.all(16.0),
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 24,
+                                      height: 24,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
                                     ),
                                   ),
-                                ),
+                                );
+                              }
+                              if (!twoColumns) return buildItem(row);
+                              final first = row * 2;
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: buildItem(first)),
+                                  Expanded(
+                                    child: first + 1 < filteredItems.length
+                                        ? buildItem(first + 1)
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ],
                               );
-                            }
-                            if (!twoColumns) return buildItem(row);
-                            final first = row * 2;
-                            return Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(child: buildItem(first)),
-                                Expanded(
-                                  child: first + 1 < filteredItems.length
-                                      ? buildItem(first + 1)
-                                      : const SizedBox.shrink(),
-                                ),
-                              ],
-                            );
-                          },
+                            },
+                          ),
                         ),
                       ),
                     );
                   },
                 ),
         ),
-        // 选中模式下的操作栏
-        if (_isSelectionMode)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              border: Border(
-                top: BorderSide(
-                  color: Theme.of(context).dividerColor,
-                  width: 1,
-                ),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                Expanded(
-                  child: TextButton(
-                    onPressed: _isBatchRunning ? null : _onCancelSelection,
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 0),
-                      textStyle: const TextStyle(fontSize: 13),
-                      side: BorderSide(
-                        color: Theme.of(context).colorScheme.outline,
-                        width: 1.0,
-                      ),
-                    ),
-                    child: const Text('取消'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // 全选按钮
-                Expanded(
-                  child: TextButton(
-                    onPressed: _isBatchRunning
-                        ? null
-                        : () {
-                            if (_selectedItems.length ==
-                                _filteredItems.length) {
-                              setState(() => _selectedItems.clear());
-                            } else {
-                              setState(() {
-                                _selectedItems.addAll(
-                                  _filteredItems.map((e) => e.id),
-                                );
-                              });
-                            }
-                          },
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 0),
-                      textStyle: const TextStyle(fontSize: 13),
-                      side: BorderSide(
-                        color: Theme.of(context).colorScheme.outline,
-                        width: 1.0,
-                      ),
-                    ),
-                    child: Text(
-                      _selectedItems.length == _filteredItems.length
-                          ? '全不选'
-                          : '全选',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // 批量收藏按钮 - 仅在站点支持收藏功能时显示
-                if (_currentSite?.features.supportCollection ?? true) ...[
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: !_isBatchRunning && _selectedItems.isNotEmpty
-                          ? _onBatchFavorite
-                          : null,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 0),
-                        textStyle: const TextStyle(fontSize: 13),
-                        backgroundColor: Colors.red,
-                        foregroundColor: Colors.white,
-                      ),
-                      child: Text('收藏 (${_selectedItems.length})'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                ],
-                // 批量下载按钮 - 仅在站点支持下载功能时显示
-                if (_currentSite?.features.supportDownload ?? true)
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: !_isBatchRunning && _selectedItems.isNotEmpty
-                          ? _onBatchDownload
-                          : null,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 0),
-                        textStyle: const TextStyle(fontSize: 13),
-                        backgroundColor: Theme.of(context).colorScheme.primary,
-                        foregroundColor: Theme.of(context)
-                            .colorScheme
-                            .onPrimary,
-                      ),
-                      child: Text('下载 (${_selectedItems.length})'),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+        PigeonSelectionBar(
+          visible: _isSelectionMode,
+          busy: _isBatchRunning,
+          count: _selectedItems.length,
+          total: _isSelectionMode ? _filteredItems.length : 0,
+          onCancel: _onCancelSelection,
+          onSelectAll: (select) => setState(() {
+            if (select) {
+              _selectedItems.addAll(_filteredItems.map((e) => e.id));
+            } else {
+              _selectedItems.clear();
+            }
+          }),
+          onFavorite: (_currentSite?.features.supportCollection ?? true)
+              ? _onBatchFavorite
+              : null,
+          onDownload: (_currentSite?.features.supportDownload ?? true)
+              ? _onBatchDownload
+              : null,
+        ),
       ],
     );
   }

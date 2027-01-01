@@ -441,6 +441,9 @@ void main() {
     webView.params.onScrollChanged!(controller, 40, 160);
     await tester.pumpAndSettle();
     expect(actions, findsNothing);
+    webView.params.onScrollChanged!(controller, 40, 157);
+    await tester.pumpAndSettle();
+    expect(actions, findsNothing);
     webView.params.onScrollChanged!(controller, 40, 120);
     await tester.pumpAndSettle();
     expect(actions, findsOneWidget);
