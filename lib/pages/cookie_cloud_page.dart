@@ -1,3 +1,5 @@
+import '../services/theme/pigeon_buttons.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -5,6 +7,7 @@ import '../app.dart';
 import '../services/network/cookie_cloud_service.dart';
 import '../services/storage/storage_service.dart';
 import '../utils/notification_helper.dart';
+import '../widgets/pigeon_transitions.dart';
 import '../widgets/app_accent.dart';
 
 class CookieCloudPage extends StatefulWidget {
@@ -90,7 +93,7 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
   }
 
   Future<void> _clearConfig() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showPigeonDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('清空 Cookie Cloud 配置'),
@@ -108,10 +111,7 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
+            style: PigeonButtons.destructive(context),
             child: const Text('清空'),
           ),
         ],
@@ -282,7 +282,11 @@ class _CookieCloudPageState extends State<CookieCloudPage> {
                               height: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : Icon(_plan == null ? Icons.cloud_sync : Icons.done),
+                          : Icon(
+                              _plan == null
+                                  ? Icons.cloud_sync
+                                  : Icons.check_rounded,
+                            ),
                       label: Text(_plan == null ? '拉取预览' : '确认同步'),
                     ),
                   ),

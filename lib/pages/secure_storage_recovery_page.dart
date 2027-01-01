@@ -1,7 +1,10 @@
+import '../services/theme/pigeon_buttons.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/notification_helper.dart';
 
+import '../widgets/pigeon_transitions.dart';
 import '../widgets/app_accent.dart';
 
 class SecureStorageRecoveryPage extends StatelessWidget {
@@ -36,7 +39,7 @@ class SecureStorageRecoveryPage extends StatelessWidget {
 
   Future<void> _confirmDiscardLegacyData(BuildContext context) async {
     final confirmed =
-        await showDialog<bool>(
+        await showPigeonDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
             title: const Text('确认放弃旧安全数据'),
@@ -50,10 +53,7 @@ class SecureStorageRecoveryPage extends StatelessWidget {
                 child: const Text('取消'),
               ),
               FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(dialogContext).colorScheme.error,
-                  foregroundColor: Theme.of(dialogContext).colorScheme.onError,
-                ),
+                style: PigeonButtons.destructive(dialogContext),
                 onPressed: () => Navigator.of(dialogContext).pop(true),
                 child: const Text('放弃旧数据'),
               ),
@@ -188,7 +188,7 @@ class SecureStorageRecoveryPage extends StatelessWidget {
                                       strokeWidth: 2,
                                     ),
                                   )
-                                : const Icon(Icons.refresh),
+                                : const Icon(Icons.refresh_rounded),
                             label: Text(isRetrying ? '正在重试…' : '重试'),
                           ),
                         ),

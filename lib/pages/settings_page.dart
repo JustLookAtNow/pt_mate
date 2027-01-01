@@ -11,7 +11,9 @@ import '../models/app_models.dart';
 import '../services/settings/display_settings_manager.dart';
 import '../services/theme/theme_manager.dart';
 import '../services/theme/app_tokens.dart';
+import '../services/theme/pigeon_motion.dart';
 import '../widgets/pigeon.dart';
+import '../widgets/pigeon_transitions.dart';
 import '../widgets/network_timeout_settings_tile.dart';
 import '../widgets/responsive_layout.dart';
 import '../services/logging/log_file_service.dart';
@@ -134,7 +136,7 @@ class _SettingsBody extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.download_outlined),
                   title: const Text('下载器配置'),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -173,9 +175,9 @@ class _SettingsBody extends StatelessWidget {
           const SizedBox(height: 8),
           Card(
             child: ListTile(
-              leading: const Icon(Icons.search),
+              leading: const Icon(Icons.search_rounded),
               title: const Text('聚合搜索设置'),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -198,7 +200,7 @@ class _SettingsBody extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.language),
                   title: const Text('网络代理设置'),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -221,7 +223,7 @@ class _SettingsBody extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.backup),
                   title: const Text('备份与恢复'),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -260,7 +262,7 @@ class _SettingsBody extends StatelessWidget {
                       ),
                       title: const Text('Cookie Cloud 同步'),
                       subtitle: Text(subtitle),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
@@ -357,6 +359,7 @@ class _ThemeChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(16);
+    final duration = PigeonMotion.duration(context, PigeonMotion.release);
     return Semantics(
       selected: selected,
       button: true,
@@ -373,7 +376,9 @@ class _ThemeChoice extends StatelessWidget {
               ),
               child: AspectRatio(
                 aspectRatio: .94,
-                child: Container(
+                child: AnimatedContainer(
+                  duration: duration,
+                  curve: PigeonMotion.easeOut,
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(borderRadius: radius),
                   foregroundDecoration: BoxDecoration(
@@ -402,12 +407,16 @@ class _ThemeChoice extends StatelessWidget {
                           excludeFromSemantics: true,
                         ),
                       ),
-                      if (selected)
-                        const Positioned(
-                          top: 7,
-                          right: 7,
-                          child: PigeonCheck(size: 22),
+                      Positioned(
+                        top: 7,
+                        right: 7,
+                        child: AnimatedOpacity(
+                          duration: duration,
+                          curve: PigeonMotion.easeOut,
+                          opacity: selected ? 1 : 0,
+                          child: const PigeonCheck(size: 22),
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -563,23 +572,11 @@ class _AutoLoadImagesTileState extends State<_AutoLoadImagesTile> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const ListTile(
-        leading: Icon(Icons.image_outlined),
-        title: Text('自动加载图片'),
-        trailing: SizedBox(
-          width: 20,
-          height: 20,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-      );
-    }
-
     return SwitchListTile(
       secondary: const Icon(Icons.image_outlined),
       title: const Text('详情页图片'),
       value: _autoLoad,
-      onChanged: _saveSetting,
+      onChanged: _loading ? null : _saveSetting,
     );
   }
 }
@@ -665,7 +662,7 @@ class _TorrentSwipeModeTileState extends State<_TorrentSwipeModeTile> {
   };
 
   Future<void> _selectMode(DisplaySettingsManager settings) async {
-    final selected = await showDialog<TorrentSwipeMode>(
+    final selected = await showPigeonDialog<TorrentSwipeMode>(
       context: context,
       builder: (context) => SimpleDialog(
         title: const Text('种子滑动操作'),
@@ -717,7 +714,7 @@ class _TorrentSwipeModeTileState extends State<_TorrentSwipeModeTile> {
               height: 20,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          : const Icon(Icons.chevron_right),
+          : const Icon(Icons.chevron_right_rounded),
       onTap: _saving || settings.isLoading ? null : () => _selectMode(settings),
     );
   }
@@ -728,35 +725,24 @@ class _ShowCoverImagesTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<DisplaySettingsManager>(
       builder: (context, displaySettings, child) {
-        if (displaySettings.isLoading) {
-          return child!;
-        }
-
         final showCover = displaySettings.showCoverImages;
         return SwitchListTile(
           secondary: const Icon(Icons.photo_library_outlined),
           title: const Text('封面图片'),
           value: showCover,
-          onChanged: (value) async {
-            try {
-              await displaySettings.setShowCoverImages(value);
-            } catch (e) {
-              if (context.mounted) {
-                NotificationHelper.showError(context, '保存封面图片设置失败: $e');
-              }
-            }
-          },
+          onChanged: displaySettings.isLoading
+              ? null
+              : (value) async {
+                  try {
+                    await displaySettings.setShowCoverImages(value);
+                  } catch (e) {
+                    if (context.mounted) {
+                      NotificationHelper.showError(context, '保存封面图片设置失败: $e');
+                    }
+                  }
+                },
         );
       },
-      child: const ListTile(
-        leading: Icon(Icons.photo_library_outlined),
-        title: Text('封面图片'),
-        trailing: SizedBox(
-          width: 20,
-          height: 20,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-      ),
     );
   }
 }
@@ -895,24 +881,12 @@ class _LogToFileTileState extends State<_LogToFileTile> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const ListTile(
-        leading: Icon(Icons.bug_report),
-        title: Text('记录日志到本地文件'),
-        trailing: SizedBox(
-          width: 20,
-          height: 20,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-      );
-    }
-
     return SwitchListTile(
       secondary: const Icon(Icons.bug_report),
       title: const Text('记录日志到本地文件'),
       subtitle: const Text('用于问题定位与反馈（Web 不支持）'),
       value: _enabled,
-      onChanged: kIsWeb ? null : _set,
+      onChanged: _loading || kIsWeb ? null : _set,
     );
   }
 }
@@ -964,6 +938,7 @@ class _ExportLogsTile extends StatelessWidget {
       subtitle: const Text('通过系统分享面板发送日志给开发者'),
       onTap: () async {
         await showModalBottomSheet<void>(
+          sheetAnimationStyle: PigeonMotion.sheet(context),
           context: context,
           builder: (ctx) {
             return SafeArea(
@@ -1022,7 +997,7 @@ class _ClearLogsTile extends StatelessWidget {
   const _ClearLogsTile();
 
   Future<void> _clear(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showPigeonDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('清理日志'),

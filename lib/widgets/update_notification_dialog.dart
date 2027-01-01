@@ -8,7 +8,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/android_install_permission_service.dart';
 import '../services/app_update_downloader.dart';
 import '../services/app_update_flow_controller.dart';
+import '../services/theme/pigeon_motion.dart';
 import '../services/update_service.dart';
+
+import 'pigeon_transitions.dart';
 
 import 'package:pt_mate/utils/notification_helper.dart';
 
@@ -31,7 +34,7 @@ class UpdateNotificationDialog extends StatefulWidget {
     BuildContext context,
     UpdateCheckResult updateResult,
   ) async {
-    return showDialog<void>(
+    return showPigeonDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext context) {
@@ -79,7 +82,7 @@ class _UpdateNotificationDialogState extends State<UpdateNotificationDialog> {
       title: Row(
         children: [
           Icon(
-            Icons.system_update,
+            Icons.system_update_rounded,
             color: Theme.of(context).colorScheme.primary,
           ),
           const SizedBox(width: 8),
@@ -132,7 +135,7 @@ class _UpdateNotificationDialogState extends State<UpdateNotificationDialog> {
             if (progressMessage != null) ...[
               const SizedBox(height: 12),
               if (isUpdating) ...[
-                LinearProgressIndicator(value: downloadProgress),
+                PigeonProgress(value: downloadProgress),
                 const SizedBox(height: 8),
               ],
               Text(
@@ -158,14 +161,8 @@ class _UpdateNotificationDialogState extends State<UpdateNotificationDialog> {
                 child: const Text('后台'),
               ),
               const SizedBox(width: 8),
-              TextButton(
+              OutlinedButton(
                 onPressed: flowState.canCancel ? _onCancelPressed : null,
-                style: TextButton.styleFrom(
-                  side: BorderSide(
-                    color: Theme.of(context).colorScheme.outline,
-                    width: 1.0,
-                  ),
-                ),
                 child: const Text('取消'),
               ),
             ]
@@ -175,22 +172,17 @@ class _UpdateNotificationDialogState extends State<UpdateNotificationDialog> {
                     ? _manualDownload
                     : _onNeverRemindPressed,
                 style: TextButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error,
-                  foregroundColor: Theme.of(context).colorScheme.onError,
+                  foregroundColor: windowsFailed
+                      ? null
+                      : Theme.of(context).colorScheme.error,
                 ),
                 child: Text(windowsFailed ? '手动下载' : '永不提醒'),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextButton(
+                  OutlinedButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    style: TextButton.styleFrom(
-                      side: BorderSide(
-                        color: Theme.of(context).colorScheme.outline,
-                        width: 1.0,
-                      ),
-                    ),
                     child: const Text('稍后提醒'),
                   ),
                   const SizedBox(width: 8),
@@ -284,10 +276,14 @@ class _UpdateNotificationDialogState extends State<UpdateNotificationDialog> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_contentScrollController.hasClients) return;
       final position = _contentScrollController.position.maxScrollExtent;
+      if (PigeonMotion.reduced(context)) {
+        _contentScrollController.jumpTo(position);
+        return;
+      }
       _contentScrollController.animateTo(
         position,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
+        duration: PigeonMotion.enter,
+        curve: PigeonMotion.easeOut,
       );
     });
   }

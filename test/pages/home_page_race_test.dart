@@ -12,6 +12,7 @@ import 'package:pt_mate/services/aggregate_search_service.dart';
 import 'package:pt_mate/services/settings/display_settings_manager.dart';
 import 'package:pt_mate/services/storage/storage_service.dart';
 import 'package:pt_mate/services/theme/app_tokens.dart';
+import 'package:pt_mate/services/theme/pigeon_motion.dart';
 import 'package:pt_mate/services/theme/theme_manager.dart';
 import 'package:pt_mate/widgets/tag_filter_bar.dart';
 import 'package:pt_mate/widgets/torrent_list_item.dart';
@@ -506,6 +507,8 @@ void main() {
     await tester.pump();
 
     expect(find.text('第二分类内容'), findsOneWidget);
+    await tester.pump(PigeonMotion.exit);
+    await tester.pump(const Duration(milliseconds: 16));
     expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 

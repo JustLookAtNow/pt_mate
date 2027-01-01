@@ -5,6 +5,8 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:pt_mate/utils/notification_helper.dart';
 
 import 'app_accent.dart';
+import 'pigeon_notice.dart';
+import 'pigeon_transitions.dart';
 
 class WebLoginWidget extends StatefulWidget {
   final String baseUrl;
@@ -339,7 +341,7 @@ class _WebLoginWidgetState extends State<WebLoginWidget> {
         title: Text(_loginSuccess ? '登录成功 - 请手动关闭' : '网站登录'),
         leading: IconButton(
           tooltip: '关闭',
-          icon: const Icon(Icons.close),
+          icon: const Icon(Icons.close_rounded),
           onPressed: () {
             widget.onCancel?.call();
             Navigator.of(context).pop();
@@ -347,14 +349,14 @@ class _WebLoginWidgetState extends State<WebLoginWidget> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             onPressed: () {
               _controller?.reload();
             },
             tooltip: '刷新页面',
           ),
           IconButton(
-            icon: const Icon(Icons.download),
+            icon: const Icon(Icons.download_outlined),
             tooltip: '手动获取Cookie',
             onPressed: () {
               _extractCookie(closeAfter: true);
@@ -364,143 +366,116 @@ class _WebLoginWidgetState extends State<WebLoginWidget> {
       ),
       body: Column(
         children: [
-          if (_isLoading) const LinearProgressIndicator(),
-          if (_errorMessage != null)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              color: Colors.red.shade100,
-              child: Text(
-                _errorMessage!,
-                style: TextStyle(color: Colors.red.shade800),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          Expanded(
-            child: _errorMessage != null
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.error_outline,
-                          size: 64,
-                          color: Colors.red.shade400,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          '页面加载失败',
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _errorMessage!,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () {
-                            setState(() {
-                              _errorMessage = null;
-                            });
-                            _controller?.reload();
-                          },
-                          child: const Text('重试'),
-                        ),
-                      ],
-                    ),
-                  )
-                : InAppWebView(
-                    initialUrlRequest: URLRequest(
-                      url: WebUri(
-                        '${widget.baseUrl.endsWith('/') ? widget.baseUrl.substring(0, widget.baseUrl.length - 1) : widget.baseUrl}${widget.loginPath ?? '/login.php'}',
+          PigeonReveal(
+            child: _isLoading ? const LinearProgressIndicator() : null,
+          ),
+          PigeonReveal(
+            child: _errorMessage == null
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: PigeonNotice(
+                      kind: NoticeKind.error,
+                      message: '页面加载失败',
+                      detail: _errorMessage,
+                      action: (
+                        label: '重试',
+                        onPressed: () => _controller?.reload(),
                       ),
+                      onDismiss: () => setState(() => _errorMessage = null),
                     ),
-                    initialSettings: InAppWebViewSettings(
-                      javaScriptEnabled: true,
-                      domStorageEnabled: true,
-                      databaseEnabled: true,
-                      // 因为 initState 里已经手动清了，这里保持 false 以便在登录过程中保持 session
-                      clearCache: false,
-                      clearSessionCache: false,
-                      thirdPartyCookiesEnabled: true,
-                      supportMultipleWindows: true, // 开启多窗口支持，有时挑战在弹窗中
-                      // 彻底关闭拦截功能，减少指纹特征
-                      useOnLoadResource: false,
-                      useShouldOverrideUrlLoading: false,
-                      useOnNavigationResponse: false,
-                      useShouldInterceptRequest: false,
-
-                      // 模拟纯净的手机 Chrome (Android 13)
-                      userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 7 Build/TQ3A.230705.001) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-                      preferredContentMode: UserPreferredContentMode.MOBILE,
-
-                      // 允许混合内容
-                      mixedContentMode:
-                          MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
-
-                      supportZoom: true,
-                      forceDark: Theme.of(context).brightness == Brightness.dark
-                          ? ForceDark.ON
-                          : ForceDark.OFF,
-                      algorithmicDarkeningAllowed:
-                          Theme.of(context).brightness == Brightness.dark,
-                    ),
-                    onWebViewCreated: (controller) {
-                      _controller = controller;
-                    },
-                    onLoadStart: (controller, url) async {
-                      if (url != null) {
-                        // 在请求发起前，清洗一次重复的 Cookie
-                        await _sanitizeWebViewCookies(url);
-                      }
-                      if (mounted) {
-                        setState(() {
-                          _isLoading = true;
-                          _errorMessage = null;
-                        });
-                      }
-                    },
-                    onLoadStop: (controller, url) async {
-                      if (url == null) return;
-                      if (mounted) {
-                        setState(() => _isLoading = false);
-                      }
-
-                      // 处理同步延迟：如果在 index.php 但内容显示未登录，且已有 session，强制重载
-                      if (url.toString().contains('index.php')) {
-                        final html = await controller.getHtml() ?? "";
-                        if (html.contains('登錄') || html.contains('login.php')) {
-                          final hasSession = await _hasSessionCookie();
-                          if (hasSession) {
-                            debugPrint('🔄 同步 Session 中，即将自动重载...');
-                            await controller.reload();
-                            return;
-                          }
-                        }
-                      }
-                      _checkLoginStatus(url.toString());
-                    },
-                    onProgressChanged: (controller, progress) {
-                      // debugPrint('WebView加载进度: $progress%'); // Removed verbose logging
-                    },
-                    onReceivedError: (controller, request, error) {
-                      debugPrint(
-                        'WebView错误: ${error.description}, URL: ${request.url}, isForMainFrame: ${request.isForMainFrame}',
-                      );
-                      // 只有主页面加载错误才显示错误信息，子资源错误忽略
-                      if (request.isForMainFrame == true) {
-                        setState(() {
-                          _isLoading = false;
-                          _errorMessage = '加载失败: ${error.description}';
-                        });
-                      } else {
-                        // 子资源加载失败，只打印日志，不影响页面显示
-                        debugPrint('子资源加载失败，忽略: ${request.url}');
-                      }
-                    },
                   ),
+          ),
+          Expanded(
+            child: InAppWebView(
+              initialUrlRequest: URLRequest(
+                url: WebUri(
+                  '${widget.baseUrl.endsWith('/') ? widget.baseUrl.substring(0, widget.baseUrl.length - 1) : widget.baseUrl}${widget.loginPath ?? '/login.php'}',
+                ),
+              ),
+              initialSettings: InAppWebViewSettings(
+                javaScriptEnabled: true,
+                domStorageEnabled: true,
+                databaseEnabled: true,
+                // 因为 initState 里已经手动清了，这里保持 false 以便在登录过程中保持 session
+                clearCache: false,
+                clearSessionCache: false,
+                thirdPartyCookiesEnabled: true,
+                supportMultipleWindows: true, // 开启多窗口支持，有时挑战在弹窗中
+                // 彻底关闭拦截功能，减少指纹特征
+                useOnLoadResource: false,
+                useShouldOverrideUrlLoading: false,
+                useOnNavigationResponse: false,
+                useShouldInterceptRequest: false,
+
+                // 模拟纯净的手机 Chrome (Android 13)
+                userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 7 Build/TQ3A.230705.001) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+                preferredContentMode: UserPreferredContentMode.MOBILE,
+
+                // 允许混合内容
+                mixedContentMode: MixedContentMode.MIXED_CONTENT_ALWAYS_ALLOW,
+
+                supportZoom: true,
+                forceDark: Theme.of(context).brightness == Brightness.dark
+                    ? ForceDark.ON
+                    : ForceDark.OFF,
+                algorithmicDarkeningAllowed:
+                    Theme.of(context).brightness == Brightness.dark,
+              ),
+              onWebViewCreated: (controller) {
+                _controller = controller;
+              },
+              onLoadStart: (controller, url) async {
+                if (url != null) {
+                  // 在请求发起前，清洗一次重复的 Cookie
+                  await _sanitizeWebViewCookies(url);
+                }
+                if (mounted) {
+                  setState(() {
+                    _isLoading = true;
+                    _errorMessage = null;
+                  });
+                }
+              },
+              onLoadStop: (controller, url) async {
+                if (url == null) return;
+                if (mounted) {
+                  setState(() => _isLoading = false);
+                }
+
+                // 处理同步延迟：如果在 index.php 但内容显示未登录，且已有 session，强制重载
+                if (url.toString().contains('index.php')) {
+                  final html = await controller.getHtml() ?? "";
+                  if (html.contains('登錄') || html.contains('login.php')) {
+                    final hasSession = await _hasSessionCookie();
+                    if (hasSession) {
+                      debugPrint('🔄 同步 Session 中，即将自动重载...');
+                      await controller.reload();
+                      return;
+                    }
+                  }
+                }
+                _checkLoginStatus(url.toString());
+              },
+              onProgressChanged: (controller, progress) {
+                // debugPrint('WebView加载进度: $progress%'); // Removed verbose logging
+              },
+              onReceivedError: (controller, request, error) {
+                debugPrint(
+                  'WebView错误: ${error.description}, URL: ${request.url}, isForMainFrame: ${request.isForMainFrame}',
+                );
+                // 只有主页面加载错误才显示错误信息，子资源错误忽略
+                if (request.isForMainFrame == true) {
+                  setState(() {
+                    _isLoading = false;
+                    _errorMessage = error.description;
+                  });
+                } else {
+                  // 子资源加载失败，只打印日志，不影响页面显示
+                  debugPrint('子资源加载失败，忽略: ${request.url}');
+                }
+              },
+            ),
           ),
         ],
       ),

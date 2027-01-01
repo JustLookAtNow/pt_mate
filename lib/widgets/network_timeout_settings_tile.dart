@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/network/network_timeout_settings.dart';
+import 'pigeon_transitions.dart';
 import '../utils/notification_helper.dart';
 
 class NetworkTimeoutSettingsTile extends StatefulWidget {
@@ -18,7 +19,7 @@ class _NetworkTimeoutSettingsTileState
 
   Future<void> _edit() async {
     final selected =
-        await showDialog<({int connectSeconds, int receiveSeconds})>(
+        await showPigeonDialog<({int connectSeconds, int receiveSeconds})>(
           context: context,
           builder: (context) => _NetworkTimeoutDialog(
             connectSeconds: _settings.connectSeconds,

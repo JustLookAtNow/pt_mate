@@ -1,3 +1,5 @@
+import '../widgets/pigeon_swipe_menu.dart';
+import '../widgets/pigeon_transitions.dart';
 import '../widgets/pigeon_notice.dart';
 import '../widgets/pigeon_dropdown.dart';
 import '../widgets/pigeon_search_field.dart';
@@ -13,6 +15,7 @@ import 'dart:math';
 
 import '../models/app_models.dart';
 import '../services/storage/storage_service.dart';
+import '../services/theme/pigeon_motion.dart';
 import '../services/theme/app_tokens.dart';
 import '../services/api/api_service.dart';
 import '../utils/screen_utils.dart';
@@ -197,8 +200,8 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
     if (targetContext != null) {
       Scrollable.ensureVisible(
         targetContext,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
+        duration: PigeonMotion.duration(targetContext, PigeonMotion.enter),
+        curve: PigeonMotion.easeOut,
         alignment: 0.15,
       );
       return;
@@ -466,7 +469,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
   }
 
   Future<void> _deleteSite(SiteConfig site) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showPigeonDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('确认删除'),
@@ -548,6 +551,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
   void _showSiteMenu(SiteConfig site, bool isActive) {
     showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: PigeonMotion.sheet(context),
       builder: (context) {
         return SafeArea(
           child: Column(
@@ -563,7 +567,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
                   },
                 ),
               ListTile(
-                leading: const Icon(Icons.refresh),
+                leading: const Icon(Icons.refresh_rounded),
                 title: const Text('刷新站点'),
                 onTap: () async {
                   Navigator.pop(context);
@@ -571,7 +575,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.edit),
+                leading: const Icon(Icons.edit_outlined),
                 title: const Text('编辑'),
                 onTap: () {
                   Navigator.pop(context);
@@ -579,7 +583,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.delete),
+                leading: const Icon(Icons.delete_outline),
                 title: const Text('删除'),
                 onTap: () {
                   Navigator.pop(context);
@@ -596,7 +600,8 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
   // 大屏右侧菜单按钮
   Widget _buildSiteMenuButton(SiteConfig site, bool isActive) {
     return PopupMenuButton<String>(
-      icon: const Icon(Icons.more_horiz),
+      popUpAnimationStyle: PigeonMotion.menu(context),
+      icon: const Icon(Icons.more_horiz_rounded),
       onSelected: (value) async {
         switch (value) {
           case 'activate':
@@ -626,7 +631,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         const PopupMenuItem(
           value: 'refresh',
           child: ListTile(
-            leading: Icon(Icons.refresh),
+            leading: Icon(Icons.refresh_rounded),
             title: Text('刷新站点'),
             contentPadding: EdgeInsets.zero,
           ),
@@ -634,7 +639,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         const PopupMenuItem(
           value: 'edit',
           child: ListTile(
-            leading: Icon(Icons.edit),
+            leading: Icon(Icons.edit_outlined),
             title: Text('编辑'),
             contentPadding: EdgeInsets.zero,
           ),
@@ -642,7 +647,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         const PopupMenuItem(
           value: 'delete',
           child: ListTile(
-            leading: Icon(Icons.delete),
+            leading: Icon(Icons.delete_outline),
             title: Text('删除'),
             contentPadding: EdgeInsets.zero,
           ),
@@ -651,81 +656,33 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
     );
   }
 
-  // 构建单个滑动作按钮
-  Widget _buildSwipeActionBtn({
-    required BuildContext context,
-    required Color color,
-    required IconData icon,
-    required String text,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      width: 60,
-      margin: const EdgeInsets.only(left: 4),
-      child: Material(
-        color: color,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: onTap,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: Colors.white, size: 20),
-              const SizedBox(height: 1),
-              Text(
-                text,
-                style: const TextStyle(color: Colors.white, fontSize: 10),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // 构建站点列表项的左滑菜单按钮
-  List<Widget> _buildSwipeActions(
+  List<PigeonSwipeAction> _buildSwipeActions(
     BuildContext context,
     SiteConfig site,
-    bool isActive,
   ) {
-    final actions = <Widget>[];
-
-    // Refresh
-    actions.add(
-      _buildSwipeActionBtn(
-        context: context,
-        color: Theme.of(context).colorScheme.primary,
-        icon: Icons.refresh,
-        text: '刷新',
+    final colors = Theme.of(context).colorScheme;
+    return [
+      PigeonSwipeAction(
+        icon: Icons.refresh_rounded,
+        label: '刷新',
+        background: colors.surfaceContainerLowest,
+        foreground: colors.onSurface,
         onTap: () => _refreshSingleSite(site),
       ),
-    );
-
-    // Edit
-    actions.add(
-      _buildSwipeActionBtn(
-        context: context,
-        color: Colors.amber[700]!,
-        icon: Icons.edit,
-        text: '编辑',
+      PigeonSwipeAction(
+        icon: Icons.edit_outlined,
+        label: '编辑',
+        background: PigeonPalette.gold,
         onTap: () => _editSite(site),
       ),
-    );
-
-    // Delete
-    actions.add(
-      _buildSwipeActionBtn(
-        context: context,
-        color: Colors.red,
-        icon: Icons.delete,
-        text: '删除',
+      PigeonSwipeAction(
+        icon: Icons.delete_outline,
+        label: '删除',
+        background: colors.error,
+        foreground: colors.onError,
         onTap: () => _deleteSite(site),
       ),
-    );
-
-    return actions;
+    ];
   }
 
   Future<void> _refreshSingleSite(SiteConfig site) async {
@@ -1137,7 +1094,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
     } else {
       detail = '状态正常。';
     }
-    showDialog(
+    showPigeonDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('站点状态：$statusLabel'),
@@ -1532,10 +1489,10 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 9),
-      child: _SwipeableSiteItem(
-        actions: _buildSwipeActions(context, site, active),
+      child: PigeonSwipeMenu(
+        key: ValueKey(site.id),
+        actions: _buildSwipeActions(context, site),
         onTap: onTap,
-        onLongPress: null,
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.2,
           child: card,
@@ -1584,7 +1541,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
               dimension: 16,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          : const Icon(Icons.refresh, size: 18),
+          : const Icon(Icons.refresh_rounded, size: 18),
       label: const Text('刷新'),
     );
     final add = FilledButton.icon(
@@ -1595,7 +1552,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
         minimumSize: const Size(0, 44),
         padding: const EdgeInsets.symmetric(horizontal: 13),
       ),
-      icon: const Icon(Icons.add, size: 18),
+      icon: const Icon(Icons.add_rounded, size: 18),
       label: const Text('添加站点'),
     );
 
@@ -1610,7 +1567,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
       _sitesBackup = List<SiteConfig>.from(_sites);
       _reorderMode = true;
     });
-    const sortIcon = Icon(Icons.sort, size: 18);
+    const sortIcon = Icon(Icons.sort_rounded, size: 18);
     const sortLabel = Text('排序');
     final sortStyle = OutlinedButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: 11),
@@ -1660,13 +1617,13 @@ class _ServerSettingsPageState extends State<ServerSettingsPage> {
             FilledButton.icon(
               onPressed: _finishReorder,
 
-              icon: const Icon(Icons.check),
+              icon: const Icon(Icons.check_rounded),
               label: const Text('完成'),
             ),
             FilledButton.tonalIcon(
               onPressed: _cancelReorder,
 
-              icon: const Icon(Icons.close),
+              icon: const Icon(Icons.close_rounded),
               label: const Text('取消'),
             ),
           ],
@@ -1938,7 +1895,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
       if (!mounted || cookie == null || cookie == _cookieController.text) {
         return;
       }
-      final shouldUse = await showDialog<bool>(
+      final shouldUse = await showPigeonDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('发现新的 Cookie'),
@@ -2206,7 +2163,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
 
   void _editSearchCategory(int index) async {
     final category = _searchCategories[index];
-    final result = await showDialog<SearchCategoryConfig>(
+    final result = await showPigeonDialog<SearchCategoryConfig>(
       context: context,
       builder: (context) => _CategoryEditDialog(category: category),
     );
@@ -2333,7 +2290,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
         } catch (_) {}
 
         if (!mounted) return;
-        showDialog(
+        showPigeonDialog(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('测试连接成功'),
@@ -2367,7 +2324,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
         } catch (_) {}
 
         if (!mounted) return;
-        showDialog(
+        showPigeonDialog(
           context: context,
           builder: (context) => AlertDialog(
             title: const Text('测试连接成功'),
@@ -2396,7 +2353,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
       } catch (_) {}
 
       if (!mounted) return;
-      showDialog(
+      showPigeonDialog(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('测试连接失败'),
@@ -2675,7 +2632,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
                                     ),
                             ),
                             child: template == null
-                                ? const Icon(Icons.add)
+                                ? const Icon(Icons.add_rounded)
                                 : template.logo == null
                                 ? fallback
                                 : Image.asset(
@@ -2694,7 +2651,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          trailing: const Icon(Icons.chevron_right),
+                          trailing: const Icon(Icons.chevron_right_rounded),
                           dense: !desktop,
                           onTap: template == null
                               ? _selectCustomSite
@@ -2916,7 +2873,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
                       tooltip: '自定义颜色',
                       icon: Icon(Icons.palette_outlined, color: _siteColor),
                       onPressed: () async {
-                        final picked = await showDialog<Color>(
+                        final picked = await showPigeonDialog<Color>(
                           context: context,
                           builder: (_) => _SiteColorPickerDialog(
                             initialColor:
@@ -3126,7 +3083,7 @@ class _SiteEditPageState extends State<SiteEditPage> {
                                         !_showManualCookieInput;
                                   });
                                 },
-                                icon: const Icon(Icons.edit),
+                                icon: const Icon(Icons.edit_outlined),
                                 label: Text(
                                   _showManualCookieInput
                                       ? '收起手动输入'
@@ -3240,12 +3197,12 @@ class _SiteEditPageState extends State<SiteEditPage> {
                       ),
 
                       TextButton.icon(
-                        icon: const Icon(Icons.add),
+                        icon: const Icon(Icons.add_rounded),
                         label: const Text('添加'),
                         onPressed: _addSearchCategory,
                       ),
                       TextButton.icon(
-                        icon: const Icon(Icons.download),
+                        icon: const Icon(Icons.download_outlined),
                         label: const Text('获取'),
                         onPressed: _resetSearchCategories,
                       ),
@@ -3275,12 +3232,12 @@ class _SiteEditPageState extends State<SiteEditPage> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               IconButton(
-                                icon: const Icon(Icons.edit),
+                                icon: const Icon(Icons.edit_outlined),
                                 tooltip: '编辑分类',
                                 onPressed: () => _editSearchCategory(index),
                               ),
                               IconButton(
-                                icon: const Icon(Icons.delete),
+                                icon: const Icon(Icons.delete_outline),
                                 tooltip: '删除分类',
                                 onPressed: () => _deleteSearchCategory(index),
                               ),
@@ -3459,14 +3416,19 @@ class _SiteEditPageState extends State<SiteEditPage> {
                 features,
               ],
               // 错误信息
-              if (_error != null) ...[
-                const SizedBox(height: 16),
-                PigeonNotice(
-                  kind: NoticeKind.error,
-                  message: _error!,
-                  onDismiss: () => setState(() => _error = null),
-                ),
-              ],
+              PigeonReveal(
+                scrollIntoView: true,
+                child: _error == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: PigeonNotice(
+                          kind: NoticeKind.error,
+                          message: _error!,
+                          onDismiss: () => setState(() => _error = null),
+                        ),
+                      ),
+              ),
             ],
           ),
         ),
@@ -3995,170 +3957,4 @@ class _HueBarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-// -----------------------------------------------------------------------------
-// Added _SwipeableSiteItem for left-slide menu support
-// -----------------------------------------------------------------------------
-
-class _SwipeableSiteItem extends StatefulWidget {
-  final Widget child;
-  final List<Widget> actions;
-  final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
-
-  const _SwipeableSiteItem({
-    required this.child,
-    required this.actions,
-    this.onTap,
-    this.onLongPress,
-  });
-
-  @override
-  State<_SwipeableSiteItem> createState() => _SwipeableSiteItemState();
-}
-
-class _SwipeableSiteItemState extends State<_SwipeableSiteItem>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-  double _dragExtent = 0;
-  bool _isOpen = false;
-
-  // Each action button is designed to be 60px width + 4px margin
-  double get _actionsWidth {
-    if (widget.actions.isEmpty) return 0;
-    return widget.actions.length * 64.0;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 250),
-      vsync: this,
-    );
-    _animation = Tween<double>(
-      begin: 0,
-      end: 0,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
-
-    _animation.addListener(_updateDragExtent);
-  }
-
-  @override
-  void dispose() {
-    _animation.removeListener(_updateDragExtent);
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _updateDragExtent() {
-    setState(() {
-      _dragExtent = _animation.value;
-    });
-  }
-
-  void _handleDragStart(DragStartDetails details) {
-    _controller.stop();
-  }
-
-  void _handleDragUpdate(DragUpdateDetails details) {
-    if (widget.actions.isEmpty) return;
-
-    final delta = details.primaryDelta ?? 0;
-    final newDragExtent = _dragExtent + delta;
-
-    // Limit drag range: negative for left swipe
-    setState(() {
-      _dragExtent = newDragExtent.clamp(-_actionsWidth, 0);
-    });
-  }
-
-  void _handleDragEnd(DragEndDetails details) {
-    if (widget.actions.isEmpty) return;
-
-    final velocity = details.primaryVelocity ?? 0;
-    final threshold = _actionsWidth * 0.3;
-
-    bool shouldOpen = false;
-
-    if (velocity < -300) {
-      // Fast swipe left -> open
-      shouldOpen = true;
-    } else if (velocity > 300) {
-      // Fast swipe right -> close
-      shouldOpen = false;
-    } else {
-      // Drag distance check
-      shouldOpen = _dragExtent.abs() > threshold;
-    }
-
-    _animateToPosition(shouldOpen);
-  }
-
-  void _animateToPosition(bool open) {
-    _isOpen = open;
-    final targetExtent = open ? -_actionsWidth : 0.0;
-
-    if ((_dragExtent - targetExtent).abs() < 0.1) {
-      setState(() {
-        _dragExtent = targetExtent;
-      });
-      return;
-    }
-
-    _animation = Tween<double>(
-      begin: _dragExtent,
-      end: targetExtent,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
-
-    _controller.reset();
-    _controller.forward();
-  }
-
-  void _close() {
-    if (_isOpen) {
-      _animateToPosition(false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        if (_isOpen) {
-          _close();
-        } else {
-          widget.onTap?.call();
-        }
-      },
-      onLongPress: _isOpen ? null : widget.onLongPress,
-      onHorizontalDragStart: _handleDragStart,
-      onHorizontalDragUpdate: _handleDragUpdate,
-      onHorizontalDragEnd: _handleDragEnd,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // Background actions
-          if (widget.actions.isNotEmpty && _dragExtent.abs() > 0.01)
-            Positioned(
-              right: -_actionsWidth + _dragExtent.abs(),
-              top: 4, // Align with card margin/padding adjustments if needed
-              bottom: 12, // Align with card bottom margin
-              width: _actionsWidth,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: widget.actions,
-              ),
-            ),
-          // Main content
-          Transform.translate(
-            offset: Offset(_dragExtent, 0),
-            child: widget.child,
-          ),
-        ],
-      ),
-    );
-  }
 }

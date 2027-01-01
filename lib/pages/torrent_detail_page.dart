@@ -1,3 +1,4 @@
+import '../widgets/pigeon_transitions.dart';
 import '../widgets/pigeon_notice.dart';
 import '../widgets/torrent_text_contrast.dart';
 
@@ -18,6 +19,7 @@ import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart
 
 import '../utils/url_launcher_helper.dart';
 import '../services/api/api_service.dart';
+import '../services/settings/display_settings_manager.dart';
 import '../services/storage/storage_service.dart';
 import '../models/app_models.dart';
 import '../services/downloader/downloader_config.dart';
@@ -28,6 +30,7 @@ import '../services/downloader/single_download_flow.dart';
 import '../utils/format.dart';
 import '../widgets/pigeon.dart';
 import '../widgets/pigeon_floating_actions.dart';
+import '../services/theme/pigeon_motion.dart';
 import '../services/theme/app_tokens.dart';
 import '../widgets/responsive_layout.dart';
 import '../widgets/torrent_download_dialog.dart';
@@ -203,7 +206,7 @@ class CustomImgTag extends AdvancedTag {
 
   // 显示全屏图片查看器
   void _showFullScreenImage(BuildContext context, List<int> imageData) {
-    showDialog(
+    showPigeonDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.7),
       builder: (context) => FullScreenImageViewer.memory(
@@ -455,7 +458,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
   bool _loading = true;
   String? _error;
   dynamic _detail;
-  bool _showImages = false;
+  bool? _showImages;
   bool _showCover = false;
   ImageProvider? _cover;
   double? _coverRatio;
@@ -489,7 +492,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
   final GlobalKey _commentsKey = GlobalKey(); // 用于滚动到评论区
 
   // BBCode渲染缓存
-  (String, bool, Color?)? _cachedRawContent;
+  (String, bool?, Color?)? _cachedRawContent;
   Widget? _cachedBBCodeWidget;
 
   // WebView相关状态
@@ -533,6 +536,11 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
 
   Future<void> _loadAutoLoadImagesSetting() async {
     final storage = Provider.of<StorageService>(context, listen: false);
+    // 有已加载的显示设置时，从首帧就为海报留出位置。
+    final display = context.read<DisplaySettingsManager?>();
+    if (display != null && !display.isLoading) {
+      _showCover = display.showCoverImages;
+    }
     final autoLoad = await storage.loadAutoLoadImages();
     final showCover = await storage.loadShowCoverImages();
     if (mounted) {
@@ -647,8 +655,8 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
       if (ctx != null) {
         Scrollable.ensureVisible(
           ctx,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
+          duration: PigeonMotion.duration(ctx, PigeonMotion.enter),
+          curve: PigeonMotion.easeOut,
         );
       }
     });
@@ -668,6 +676,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
 
     await showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: PigeonMotion.sheet(context),
       isScrollControlled: true,
       showDragHandle: true,
       builder: (context) => SafeArea(
@@ -800,7 +809,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
         await Future.delayed(const Duration(milliseconds: 100));
         if (mounted) {
           if (e.toString().contains('NEED_PURCHASE')) {
-            showDialog(
+            showPigeonDialog(
               context: context,
               builder: (dialogContext) => AlertDialog(
                 title: const Text('需要购买'),
@@ -1222,7 +1231,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
     processedContent = preprocessColorTags(processedContent);
 
     // 如果不显示图片，替换图片标签为占位符
-    if (!_showImages && _imageUrls.isNotEmpty) {
+    if (_showImages != true && _imageUrls.isNotEmpty) {
       processedContent = processedContent.replaceAllMapped(_imgTagRegExp, (
         match,
       ) {
@@ -1246,7 +1255,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
     stylesheet.tags['QUOTE'] = CustomQuoteTag();
 
     // 如果显示图片，添加自定义IMG标签处理器
-    if (_showImages) {
+    if (_showImages == true) {
       stylesheet.tags['img'] = CustomImgTag(siteConfig: widget.siteConfig);
       stylesheet.tags['IMG'] = CustomImgTag(siteConfig: widget.siteConfig);
     }
@@ -1719,7 +1728,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
               : null,
           child: BBCodeText(data: processedContent, stylesheet: stylesheet),
         ),
-        if (!_showImages && _imageUrls.isNotEmpty)
+        if (_showImages == false && _imageUrls.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Container(
@@ -1778,7 +1787,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
       return;
     }
 
-    showDialog(
+    showPigeonDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.7),
       builder: (context) => FullScreenImageViewer.memory(
@@ -1908,45 +1917,33 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
     // Android平台显示内嵌WebView
     return Column(
       children: [
-        // WebView加载状态指示器
-        if (_webViewLoading)
-          Container(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                const SizedBox(width: 12),
-                Text('正在加载网页...'),
-              ],
-            ),
-          ),
-
+        PigeonReveal(
+          child: _webViewLoading ? const LinearProgressIndicator() : null,
+        ),
         // WebView错误显示
-        if (_webViewError != null)
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: PigeonNotice(
-              kind: NoticeKind.error,
-              message: '网页加载失败',
-              detail: _webViewError,
-              onDismiss: () => setState(() => _webViewError = null),
-              action: (
-                label: '重试',
-                onPressed: () {
-                  setState(() {
-                    _webViewError = null;
-                    _webViewLoading = true;
-                  });
-                  _webViewController?.reload();
-                },
-              ),
-            ),
-          ),
+        PigeonReveal(
+          child: _webViewError == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: PigeonNotice(
+                    kind: NoticeKind.error,
+                    message: '网页加载失败',
+                    detail: _webViewError,
+                    onDismiss: () => setState(() => _webViewError = null),
+                    action: (
+                      label: '重试',
+                      onPressed: () {
+                        setState(() {
+                          _webViewError = null;
+                          _webViewLoading = true;
+                        });
+                        _webViewController?.reload();
+                      },
+                    ),
+                  ),
+                ),
+        ),
 
         // WebView容器
         Expanded(
@@ -1986,7 +1983,10 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
                 onScrollChanged: !trackActions
                     ? null
                     : (controller, x, y) {
-                        if (y < 0 || y == _webScrollY) return;
+                        if (y < 0 || (y != 0 && (y - _webScrollY).abs() < 10)) {
+                          return;
+                        }
+                        if (y == _webScrollY) return;
                         setFloatingActionsVisible(y < _webScrollY);
                         _webScrollY = y;
                       },
@@ -2229,14 +2229,21 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
     borderRadius: BorderRadius.circular(12),
     child: AspectRatio(
       aspectRatio: _landscape ? _coverRatio! : 0.7,
-      child: _coverFailed
-          ? const Center(child: Icon(Icons.broken_image_outlined))
-          : _coverRatio == null
-          ? const Center(child: CircularProgressIndicator())
-          : Image(
-              image: _cover!,
-              fit: _landscape ? BoxFit.contain : BoxFit.cover,
-            ),
+      child: AnimatedSwitcher(
+        duration: PigeonMotion.duration(context, PigeonMotion.release),
+        switchInCurve: PigeonMotion.easeOut,
+        child: _coverFailed
+            ? const Center(
+                key: ValueKey('error'),
+                child: Icon(Icons.broken_image_outlined),
+              )
+            : _coverRatio == null
+            ? const Center(child: CircularProgressIndicator())
+            : Image(
+                image: _cover!,
+                fit: _landscape ? BoxFit.contain : BoxFit.cover,
+              ),
+      ),
     ),
   );
 
@@ -2379,7 +2386,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
           PigeonFloatingAction(
             label: _isCollected ? '取消收藏' : '收藏',
             icon: _isCollected ? Icons.favorite : Icons.favorite_border,
-            iconColor: const Color(0xffff861a),
+            iconColor: context.semanticColors.favorite,
             onPressed: _onToggleCollection,
           ),
         if (features.supportDownload)
@@ -2411,10 +2418,10 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                 ),
-                if (!hasHtml && !_showImages)
+                if (!hasHtml && _showImages == false)
                   TextButton.icon(
                     onPressed: () => setState(() => _showImages = true),
-                    icon: const Icon(Icons.image),
+                    icon: const Icon(Icons.image_outlined),
                     label: const Text('显示图片'),
                   ),
               ],
@@ -2581,9 +2588,7 @@ class _TorrentDetailPageState extends State<TorrentDetailPage>
               ),
           ],
         ),
-        floatingActionButton: showFloatingActions && actions.children.isNotEmpty
-            ? actions
-            : null,
+        floatingActionButton: floatingActions(actions),
         floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         body: trackFloatingActions(
           _body(

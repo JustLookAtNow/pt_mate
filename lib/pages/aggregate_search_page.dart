@@ -16,6 +16,7 @@ import '../services/api/api_service.dart';
 import '../services/image_http_client.dart';
 import '../services/settings/display_settings_manager.dart';
 import '../services/aggregate_search_service.dart';
+import '../services/theme/pigeon_motion.dart';
 import '../services/theme/app_tokens.dart';
 import '../services/downloader/downloader_config.dart';
 import '../services/downloader/downloader_service.dart';
@@ -29,6 +30,8 @@ import '../widgets/torrent_list_item.dart';
 import '../widgets/torrent_cover_gallery_viewer.dart';
 import '../widgets/list_index_scroller.dart';
 import '../widgets/torrent_download_dialog.dart';
+import '../widgets/pigeon_selection_bar.dart';
+import '../widgets/pigeon_transitions.dart';
 import '../widgets/pigeon_dropdown.dart';
 import '../widgets/tag_filter_bar.dart';
 import 'torrent_detail_page.dart';
@@ -259,7 +262,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
                   TextButton.icon(
                     key: const ValueKey('aggregate-search-exit'),
                     onPressed: widget.onExitRequested,
-                    icon: const Icon(Icons.arrow_back, size: 16),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
                     label: const Text('返回当前站点'),
                   ),
                 ],
@@ -290,50 +293,68 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
                 ),
               ),
             ),
-            if (provider.searchErrors.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: _AggregateSearchErrorBanner(
-                  errorCount: provider.searchErrors.length,
-                  retrying: _retryingFailedSites,
-                  onTap: _retryingFailedSites ? null : _showSearchErrorsSheet,
-                ),
-              ),
-            if (provider.searching)
-              Padding(
-                key: const ValueKey('aggregate-search-progress'),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            provider.searchProgress == null
-                                ? '正在搜索...'
-                                : '正在搜索 ${provider.searchProgress!.completedSites}/${provider.searchProgress!.totalSites} 个站点',
+            PigeonReveal(
+              child: provider.searchErrors.isEmpty
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: _AggregateSearchErrorBanner(
+                        errorCount: provider.searchErrors.length,
+                        retrying: _retryingFailedSites,
+                        onTap: _retryingFailedSites
+                            ? null
+                            : _showSearchErrorsSheet,
+                      ),
+                    ),
+            ),
+            PigeonReveal(
+              child: !provider.searching
+                  ? null
+                  : Padding(
+                      key: const ValueKey('aggregate-search-progress'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  provider.searchProgress == null
+                                      ? '正在搜索...'
+                                      : '正在搜索 ${provider.searchProgress!.completedSites}/${provider.searchProgress!.totalSites} 个站点',
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: provider.cancelSearch,
+                                icon: const Icon(Icons.stop_rounded, size: 18),
+                                label: const Text('停止'),
+                              ),
+                            ],
                           ),
-                        ),
-                        TextButton.icon(
-                          onPressed: provider.cancelSearch,
-                          icon: const Icon(Icons.stop, size: 16),
-                          label: const Text('停止'),
-                        ),
-                      ],
+                          PigeonProgress(
+                            value: provider.searchProgress?.progress,
+                          ),
+                        ],
+                      ),
                     ),
-                    LinearProgressIndicator(
-                      value: provider.searchProgress?.progress,
-                    ),
-                  ],
-                ),
-              ),
-            if (_batchProgress != null) _buildBatchProgressCard(),
+            ),
+            PigeonReveal(
+              child: _batchProgress == null ? null : _buildBatchProgressCard(),
+            ),
             Expanded(
               child: provider.filteredResults.isEmpty && !provider.searching
                   ? Center(
@@ -341,7 +362,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
-                            Icons.search,
+                            Icons.search_rounded,
                             size: 64,
                             color: Theme.of(context).colorScheme.outline,
                           ),
@@ -482,93 +503,23 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
                     ),
             ),
 
-            // 选择模式下的操作栏
-            if (_isSelectionMode)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  border: Border(
-                    top: BorderSide(
-                      color: Theme.of(context).dividerColor,
-                      width: 1,
-                    ),
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    Expanded(
-                      child: TextButton(
-                        onPressed: _isBatchRunning ? null : _onCancelSelection,
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 0),
-                          textStyle: const TextStyle(fontSize: 13),
-                          side: BorderSide(
-                            color: Theme.of(context).colorScheme.outline,
-                            width: 1.0,
-                          ),
-                        ),
-                        child: const Text('取消'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextButton(
-                        onPressed: _isBatchRunning
-                            ? null
-                            : () {
-                                if (_selectedItems.length ==
-                                    provider.filteredResults.length) {
-                                  setState(() => _selectedItems.clear());
-                                } else {
-                                  setState(() {
-                                    _selectedItems.addAll(
-                                      provider.filteredResults.map(
-                                        (e) => e.identity,
-                                      ),
-                                    );
-                                  });
-                                }
-                              },
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 0),
-                          textStyle: const TextStyle(fontSize: 13),
-                          side: BorderSide(
-                            color: Theme.of(context).colorScheme.outline,
-                            width: 1.0,
-                          ),
-                        ),
-                        child: Text(
-                          _selectedItems.length ==
-                                  provider.filteredResults.length
-                              ? '全不选'
-                              : '全选',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: !_isBatchRunning && _selectedItems.isNotEmpty
-                            ? _onBatchDownload
-                            : null,
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 0),
-                          textStyle: const TextStyle(fontSize: 13),
-                          backgroundColor: Theme.of(context)
-                              .colorScheme
-                              .primary,
-                          foregroundColor: Theme.of(context)
-                              .colorScheme
-                              .onPrimary,
-                        ),
-                        child: Text('下载 (${_selectedItems.length})'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            PigeonSelectionBar(
+              visible: _isSelectionMode,
+              busy: _isBatchRunning,
+              count: _selectedItems.length,
+              total: provider.filteredResults.length,
+              onCancel: _onCancelSelection,
+              onSelectAll: (select) => setState(() {
+                if (select) {
+                  _selectedItems.addAll(
+                    provider.filteredResults.map((e) => e.identity),
+                  );
+                } else {
+                  _selectedItems.clear();
+                }
+              }),
+              onDownload: _onBatchDownload,
+            ),
           ],
         ),
       ),
@@ -583,14 +534,10 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
       'upload': '按上传量排序',
       'download': '按下载量排序',
     };
-    return PopupMenuButton<String>(
-      tooltip: '排序',
-      icon: Icon(
-        Icons.sort,
-        color: provider.sortBy == 'none'
-            ? null
-            : Theme.of(context).colorScheme.primary,
-      ),
+    return PigeonSortButton(
+      options: labels,
+      selected: provider.sortBy,
+      ascending: provider.sortAscending,
       enabled: !provider.searching && !_retryingFailedSites,
       onSelected: (value) {
         if (value == provider.sortBy) {
@@ -601,22 +548,6 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
         }
         _resortCurrentResults();
       },
-      itemBuilder: (context) => [
-        for (final entry in labels.entries)
-          PopupMenuItem(
-            value: entry.key,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: PigeonSortOption(
-              selected: provider.sortBy == entry.key,
-              label: entry.value,
-              icon: entry.key == 'none'
-                  ? Icons.clear
-                  : provider.sortBy == entry.key && provider.sortAscending
-                  ? Icons.arrow_upward
-                  : Icons.arrow_downward,
-            ),
-          ),
-      ],
     );
   }
 
@@ -701,6 +632,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
 
     final shouldRetry = await showModalBottomSheet<bool>(
       context: context,
+      sheetAnimationStyle: PigeonMotion.sheet(context),
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -908,7 +840,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
     final initialPosition = coverIndices.indexOf(listIndex);
     if (initialPosition == -1) return;
 
-    showDialog(
+    showPigeonDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.7),
       builder: (dialogContext) {
@@ -1107,7 +1039,7 @@ class AggregateSearchViewState extends State<AggregateSearchView> {
     } catch (e) {
       if (mounted) {
         if (e.toString().contains('NEED_PURCHASE')) {
-          showDialog(
+          showPigeonDialog(
             context: context,
             builder: (dialogContext) => AlertDialog(
               title: const Text('需要购买'),
@@ -2316,58 +2248,65 @@ class _AggregateSearchScrollbarState extends State<_AggregateSearchScrollbar> {
                 ),
               ),
             ),
-            if (_overlaySiteName != null)
-              Positioned.fill(
-                child: IgnorePointer(
-                  ignoring: true,
-                  child: AnimatedOpacity(
-                    opacity: _overlayOpacity,
-                    duration: _overlayOpacity == 1.0
-                        ? Duration.zero
-                        : const Duration(seconds: 1),
-                    child: Container(
-                      color: Theme.of(context).colorScheme.scrim
-                          .withValues(alpha: 0.35),
-                      alignment: Alignment.center,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.2),
-                              blurRadius: 8,
-                              spreadRadius: 0,
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: true,
+                child: AnimatedOpacity(
+                  opacity: _overlayOpacity,
+                  duration: PigeonMotion.duration(
+                    context,
+                    _overlayOpacity == 1
+                        ? PigeonMotion.press
+                        : PigeonMotion.exit,
+                  ),
+                  curve: Curves.easeInOut,
+                  child: _overlaySiteName == null
+                      ? null
+                      : Container(
+                          color: Theme.of(context).colorScheme.scrim
+                              .withValues(alpha: 0.35),
+                          alignment: Alignment.center,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 12,
                             ),
-                          ],
-                        ),
-                        child: Text(
-                          _overlaySiteName!,
-                          style:
-                              Theme.of(context).textTheme.headlineSmall
-                                  ?.copyWith(
+                            decoration: BoxDecoration(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .primaryContainer,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.2),
+                                  blurRadius: 8,
+                                  spreadRadius: 0,
+                                ),
+                              ],
+                            ),
+                            child: Text(
+                              _overlaySiteName!,
+                              style:
+                                  Theme.of(context).textTheme.headlineSmall
+                                      ?.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onPrimaryContainer,
+                                        fontWeight: FontWeight.w600,
+                                      ) ??
+                                  TextStyle(
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w600,
                                     color: Theme.of(context)
                                         .colorScheme
                                         .onPrimaryContainer,
-                                    fontWeight: FontWeight.w600,
-                                  ) ??
-                              TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w600,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onPrimaryContainer,
-                              ),
+                                  ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
                 ),
               ),
+            ),
           ],
         );
       },

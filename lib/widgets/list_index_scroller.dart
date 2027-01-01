@@ -4,6 +4,8 @@ import 'package:flutter/scheduler.dart';
 
 import 'dart:math' as math;
 
+import '../services/theme/pigeon_motion.dart';
+
 /// 将 ListView.builder 滚动到指定下标。
 ///
 /// 实现策略：
@@ -92,8 +94,9 @@ class ListIndexScroller {
 
   Future<void> _animateToItemTop(RenderBox item) async {
     final position = controller.position;
-    final listViewBox =
-        listViewKey.currentContext?.findRenderObject() as RenderBox?;
+    final context = listViewKey.currentContext;
+    if (context == null) return;
+    final listViewBox = context.findRenderObject() as RenderBox?;
     if (listViewBox == null) return;
 
     // item 在列表坐标系（未滚动前）中的纵向位置
@@ -105,10 +108,14 @@ class ListIndexScroller {
         (itemAbsoluteTop - position.viewportDimension * topInsetRatio)
             .clamp(position.minScrollExtent, position.maxScrollExtent)
             .toDouble();
+    if (PigeonMotion.reduced(context)) {
+      controller.jumpTo(target);
+      return;
+    }
     await controller.animateTo(
       target,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
+      duration: PigeonMotion.enter,
+      curve: PigeonMotion.easeOut,
     );
   }
 }

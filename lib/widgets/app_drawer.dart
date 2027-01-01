@@ -7,6 +7,7 @@ import '../pages/settings_page.dart';
 import '../pages/about_page.dart';
 import '../app.dart';
 import '../services/theme/app_tokens.dart';
+import '../services/theme/pigeon_motion.dart';
 
 class AppDrawer extends StatelessWidget {
   static const double _itemVerticalMargin = 2;
@@ -24,6 +25,27 @@ class AppDrawer extends StatelessWidget {
     this.isFixedSidebar = false,
     this.subpage = false,
   });
+
+  // 侧栏与页头位置固定，只淡入新页面，避免整屏左右移动。
+  PageRoute<void> _sidebarRoute(
+    BuildContext context,
+    String name,
+    Widget page,
+  ) {
+    return PageRouteBuilder<void>(
+      settings: RouteSettings(name: name),
+      transitionDuration: PigeonMotion.duration(context, PigeonMotion.release),
+      reverseTransitionDuration: PigeonMotion.duration(
+        context,
+        PigeonMotion.exit,
+      ),
+      pageBuilder: (_, _, _) => page,
+      transitionsBuilder: (_, animation, _, child) => FadeTransition(
+        opacity: animation.drive(CurveTween(curve: Curves.easeInOut)),
+        child: child,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,13 +80,7 @@ class AppDrawer extends StatelessWidget {
               if (currentRoute != '/home' && currentRoute != '/') {
                 if (isFixedSidebar) {
                   Navigator.of(context).pushReplacement(
-                    PageRouteBuilder(
-                      pageBuilder: (context, animation1, animation2) =>
-                          const HomePage(),
-                      settings: const RouteSettings(name: '/'),
-                      transitionDuration: Duration.zero,
-                      reverseTransitionDuration: Duration.zero,
-                    ),
+                    _sidebarRoute(context, '/', const HomePage()),
                   );
                 } else {
                   Navigator.of(context).pushAndRemoveUntil(
@@ -89,12 +105,10 @@ class AppDrawer extends StatelessWidget {
               if (currentRoute != '/download_tasks') {
                 if (isFixedSidebar) {
                   Navigator.of(context).pushReplacement(
-                    PageRouteBuilder(
-                      pageBuilder: (context, animation1, animation2) =>
-                          const DownloadTasksPage(),
-                      settings: const RouteSettings(name: '/download_tasks'),
-                      transitionDuration: Duration.zero,
-                      reverseTransitionDuration: Duration.zero,
+                    _sidebarRoute(
+                      context,
+                      '/download_tasks',
+                      const DownloadTasksPage(),
                     ),
                   );
                 } else {
@@ -109,7 +123,7 @@ class AppDrawer extends StatelessWidget {
             },
           ),
           _DrawerItem(
-            icon: Icons.dns,
+            icon: Icons.dns_outlined,
             title: '站点配置',
             isActive: currentRoute == '/server_settings',
             onTap: () {
@@ -123,12 +137,10 @@ class AppDrawer extends StatelessWidget {
               if (currentRoute != '/server_settings') {
                 if (isFixedSidebar) {
                   Navigator.of(context).pushReplacement(
-                    PageRouteBuilder(
-                      pageBuilder: (context, animation1, animation2) =>
-                          const ServerSettingsPage(),
-                      settings: const RouteSettings(name: '/server_settings'),
-                      transitionDuration: Duration.zero,
-                      reverseTransitionDuration: Duration.zero,
+                    _sidebarRoute(
+                      context,
+                      '/server_settings',
+                      const ServerSettingsPage(),
                     ),
                   );
                 } else {
@@ -153,13 +165,7 @@ class AppDrawer extends StatelessWidget {
               if (currentRoute != '/settings') {
                 if (isFixedSidebar) {
                   await Navigator.of(context).pushReplacement(
-                    PageRouteBuilder(
-                      pageBuilder: (context, animation1, animation2) =>
-                          const SettingsPage(),
-                      settings: const RouteSettings(name: '/settings'),
-                      transitionDuration: Duration.zero,
-                      reverseTransitionDuration: Duration.zero,
-                    ),
+                    _sidebarRoute(context, '/settings', const SettingsPage()),
                   );
                 } else {
                   await Navigator.of(context).push(
@@ -185,13 +191,7 @@ class AppDrawer extends StatelessWidget {
               if (currentRoute != '/about') {
                 if (isFixedSidebar) {
                   Navigator.of(context).pushReplacement(
-                    PageRouteBuilder(
-                      pageBuilder: (context, animation1, animation2) =>
-                          const AboutPage(),
-                      settings: const RouteSettings(name: '/about'),
-                      transitionDuration: Duration.zero,
-                      reverseTransitionDuration: Duration.zero,
-                    ),
+                    _sidebarRoute(context, '/about', const AboutPage()),
                   );
                 } else {
                   Navigator.of(context).push(

@@ -85,6 +85,7 @@ void main() {
 
   Future<void> pumpSettings(
     WidgetTester tester, {
+    bool settle = true,
     StorageService? settingsStorage,
     StorageService? displayStorage,
   }) async {
@@ -102,8 +103,28 @@ void main() {
         child: const MaterialApp(home: SettingsPage()),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
+
+  testWidgets('图片和日志开关首帧禁用，读取完成后原位启用', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 3000);
+    addTearDown(tester.view.reset);
+    await pumpSettings(tester, settle: false);
+    final tiles = [
+      for (final title in ['详情页图片', '封面图片', '记录日志到本地文件'])
+        find.widgetWithText(SwitchListTile, title),
+    ];
+    final sizes = tiles.map(tester.getSize).toList();
+    for (final tile in tiles) {
+      expect(tester.widget<SwitchListTile>(tile).onChanged, isNull);
+    }
+    await tester.pumpAndSettle();
+    for (final tile in tiles) {
+      expect(tester.widget<SwitchListTile>(tile).onChanged, isNotNull);
+    }
+    expect(tiles.map(tester.getSize), sizes);
+  });
 
   testWidgets('小屏外观提供三个预览，跟随开关独立保存', (tester) async {
     tester.view.devicePixelRatio = 1;

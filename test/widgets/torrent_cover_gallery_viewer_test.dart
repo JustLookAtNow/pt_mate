@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:pt_mate/services/theme/pigeon_motion.dart';
 import 'package:pt_mate/widgets/full_screen_image_viewer.dart';
 import 'package:pt_mate/widgets/torrent_cover_caption.dart';
 import 'package:pt_mate/widgets/torrent_cover_gallery_viewer.dart';
@@ -288,6 +289,28 @@ void main() {
     await tester.drag(find.byType(InteractiveViewer), const Offset(0, -120));
     await tester.pumpAndSettle();
     expect(changes, [1]);
+  });
+
+  testWidgets('围绕双击点连续放大，切换封面不会继承未完成的缩放', (tester) async {
+    await pumpViewerInDialog(tester);
+    final controller = controllerFor(tester);
+    final viewer = find.byType(InteractiveViewer);
+    final anchor = tester.getCenter(viewer) + const Offset(16, 20);
+    final local = anchor - tester.getTopLeft(viewer);
+    await tester.tapAt(anchor);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tapAt(anchor);
+    await tester.pump();
+    await tester.pump(PigeonMotion.enter ~/ 2);
+    expect(controller.value.getMaxScaleOnAxis(), inExclusiveRange(1, 2));
+    expect(
+      (MatrixUtils.transformPoint(controller.value, local) - local).distance,
+      lessThan(.01),
+    );
+    await tester.tap(find.byTooltip('下一个'));
+    await tester.pumpAndSettle();
+    expect(controller.value, Matrix4.identity());
+    expect(find.text('Title 1  (2 / 3)'), findsOneWidget);
   });
 
   testWidgets('双指放大后可平移，双击复位后恢复单指翻页', (tester) async {
@@ -638,7 +661,7 @@ void main() {
 
     Finder button(String label) => find.ancestor(
       of: find.text(label),
-      matching: find.byType(FilledButton),
+      matching: find.byType(label == '下载' ? FilledButton : OutlinedButton),
     );
     final favorite = tester.getRect(button('取消收藏'));
     final download = tester.getRect(button('下载'));

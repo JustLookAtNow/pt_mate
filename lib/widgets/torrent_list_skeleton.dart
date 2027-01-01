@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/theme/app_tokens.dart';
+import '../services/theme/pigeon_motion.dart';
 
 /// 种子列表加载骨架屏：模拟列表项结构（封面块 + 标签/标题/副标题/统计行）
 /// 的占位条，整体做呼吸式透明度脉动。
@@ -26,7 +27,17 @@ class _TorrentListSkeletonState extends State<TorrentListSkeleton>
       vsync: this,
       lowerBound: 0.65,
       upperBound: 1.0,
-    )..repeat(reverse: true);
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (PigeonMotion.reduced(context)) {
+      _controller.value = 1;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
   }
 
   @override

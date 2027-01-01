@@ -1,9 +1,116 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pt_mate/services/theme/pigeon_motion.dart';
+import 'package:pt_mate/widgets/pigeon_notice.dart';
 import 'package:pt_mate/utils/notification_helper.dart';
 
 void main() {
   const toast = Key('notification_helper_toast');
+
+  double opacity(WidgetTester tester) => tester
+      .widget<FadeTransition>(
+        find
+            .ancestor(
+              of: find.byKey(toast),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      )
+      .opacity
+      .value;
+
+  for (final bottom in [true, false]) {
+    testWidgets(bottom ? '底部通知上浮后向下退出' : '顶部通知下滑后向上退出', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(393, 852);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const _NotificationTestApp());
+      final context = tester.element(find.byType(Scaffold));
+      if (bottom) {
+        NotificationHelper.showInfo(context, '提示');
+      } else {
+        NotificationHelper.showWarning(context, '警告');
+      }
+      await tester.pump();
+      await tester.pump();
+      double y() => tester.getCenter(find.byKey(toast)).dy;
+      final start = y();
+      await tester.pump(PigeonMotion.enter ~/ 2);
+      final middle = y();
+      expect(opacity(tester), inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      final end = y();
+      expect(middle, bottom ? lessThan(start) : greaterThan(start));
+      expect(end, bottom ? lessThan(middle) : greaterThan(middle));
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pump();
+      await tester.pump(PigeonMotion.exit ~/ 2);
+      expect(y(), bottom ? greaterThan(end) : lessThan(end));
+      expect(opacity(tester), inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      expect(find.byKey(toast), findsNothing);
+      await _cleanupNotification(tester);
+    });
+  }
+
+  testWidgets('连续替换保留浮层和退出进度，旧操作立即失效', (tester) async {
+    await tester.pumpWidget(const _NotificationTestApp());
+    final context = tester.element(find.byType(Scaffold));
+    var attempts = 0;
+    NotificationHelper.showError(
+      context,
+      '旧消息',
+      action: (
+        label: '重试',
+        onPressed: () {
+          attempts++;
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    final oldAction = tester
+        .widget<PigeonNotice>(find.byType(PigeonNotice))
+        .action!;
+    NotificationHelper.showInfo(context, '中间消息');
+    NotificationHelper.showSuccess(context, '新消息');
+    oldAction.onPressed();
+    expect(attempts, 0);
+    await tester.pump();
+    expect(find.text('旧消息'), findsNothing);
+    expect(find.text('中间消息'), findsNothing);
+    expect(find.text('新消息'), findsOneWidget);
+    expect(opacity(tester), 1);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pump();
+    await tester.pump(PigeonMotion.exit ~/ 2);
+    final previous = opacity(tester);
+    expect(previous, inExclusiveRange(0, 1));
+    NotificationHelper.showInfo(context, '最新消息');
+    await tester.pump();
+    expect(opacity(tester), previous);
+    expect(find.byType(PigeonNotice), findsOneWidget);
+    expect(find.text('最新消息'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(opacity(tester), 1);
+    await _cleanupNotification(tester);
+  });
+
+  testWidgets('减少动态效果时直接显示和关闭', (tester) async {
+    tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(
+      tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    );
+    await tester.pumpWidget(const _NotificationTestApp());
+    NotificationHelper.showInfo(tester.element(find.byType(Scaffold)), '提示');
+    await tester.pump();
+    await tester.pump();
+    expect(opacity(tester), 1);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pump();
+    expect(find.byKey(toast), findsNothing);
+    await _cleanupNotification(tester);
+  });
 
   testWidgets('小屏短提示高于安全区和键盘 64 dp', (tester) async {
     tester.view.devicePixelRatio = 1;

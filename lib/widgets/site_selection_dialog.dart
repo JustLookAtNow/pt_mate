@@ -5,7 +5,9 @@ import '../models/app_models.dart';
 import '../services/site_config_service.dart';
 import '../services/storage/storage_service.dart';
 import '../utils/screen_utils.dart';
+import '../services/theme/pigeon_motion.dart';
 import '../services/theme/app_tokens.dart';
+import 'pigeon_transitions.dart';
 import 'pigeon.dart';
 import 'pigeon_search_field.dart';
 import 'site_appearance.dart';
@@ -30,13 +32,15 @@ class SiteSelectionDialog extends StatefulWidget {
       activeSiteId: activeSiteId,
     );
     if (ScreenUtils.isLargeScreen(context)) {
-      return showDialog<String>(context: context, builder: (_) => picker);
+      return showPigeonDialog<String>(context: context, builder: (_) => picker);
     }
     return showModalBottomSheet<String>(
       context: context,
+      sheetAnimationStyle: PigeonMotion.sheet(context),
       useSafeArea: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(),
       builder: (context) => Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
@@ -157,8 +161,8 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
   void _ensureActiveSiteVisible(BuildContext itemContext) {
     Scrollable.ensureVisible(
       itemContext,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
+      duration: PigeonMotion.duration(itemContext, PigeonMotion.enter),
+      curve: PigeonMotion.easeOut,
       alignment: _alignmentForItem(itemContext),
       alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
     );
@@ -327,7 +331,10 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
                 ? const Center(child: Text('未找到匹配的站点'))
                 : Padding(
                     padding: EdgeInsets.symmetric(horizontal: padding),
-                    child: _buildSites(desktop),
+                    child: PigeonFadeIn(
+                      key: ValueKey(_isGridView),
+                      child: _buildSites(desktop),
+                    ),
                   ),
           ),
         ],
@@ -339,14 +346,13 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
         backgroundColor: theme.scaffoldBackgroundColor,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         child: SizedBox(width: 766, height: 526, child: content),
       );
     }
     return Material(
       color: theme.scaffoldBackgroundColor,
       clipBehavior: Clip.antiAlias,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+      shape: theme.bottomSheetTheme.shape,
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * .79,
         child: content,
@@ -468,41 +474,44 @@ class _SiteSelectionDialogState extends State<SiteSelectionDialog> {
       button: true,
       selected: selected,
       value: site.requiresReauthorization ? '待重新授权' : health.label,
-      child: Material(
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: selected && _isGridView
-              ? const BorderSide(color: PigeonPalette.gold, width: 1.6)
-              : _isGridView && theme.brightness == Brightness.dark
-              ? BorderSide(color: colors.outlineVariant)
-              : BorderSide.none,
-        ),
-        color: selected ? siteTint(paper, PigeonPalette.gold, .17) : paper,
-        elevation: _isGridView ? 2 : 0,
-        shadowColor: theme.cardTheme.shadowColor,
-        surfaceTintColor: Colors.transparent,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: () => Navigator.of(context).pop(site.id),
-          child: _isGridView
-              ? Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _buildGridContent(site, selected, desktop),
-                    Positioned(
-                      top: 6,
-                      left: 6,
-                      child: _buildHealthMark(health),
-                    ),
-                    if (selected)
-                      const Positioned(
-                        top: 5,
-                        right: 5,
-                        child: PigeonCheck(size: 19),
+      child: PigeonPress(
+        scale: _isGridView ? .96 : .985,
+        child: Material(
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: selected && _isGridView
+                ? const BorderSide(color: PigeonPalette.gold, width: 1.6)
+                : _isGridView && theme.brightness == Brightness.dark
+                ? BorderSide(color: colors.outlineVariant)
+                : BorderSide.none,
+          ),
+          color: selected ? PigeonPalette.selectedPaper(paper) : paper,
+          elevation: _isGridView ? 2 : 0,
+          shadowColor: theme.cardTheme.shadowColor,
+          surfaceTintColor: Colors.transparent,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: () => Navigator.of(context).pop(site.id),
+            child: _isGridView
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _buildGridContent(site, selected, desktop),
+                      Positioned(
+                        top: 6,
+                        left: 6,
+                        child: _buildHealthMark(health),
                       ),
-                  ],
-                )
-              : _buildListContent(site, selected, desktop, health),
+                      if (selected)
+                        const Positioned(
+                          top: 5,
+                          right: 5,
+                          child: PigeonCheck(size: 19),
+                        ),
+                    ],
+                  )
+                : _buildListContent(site, selected, desktop, health),
+          ),
         ),
       ),
     );

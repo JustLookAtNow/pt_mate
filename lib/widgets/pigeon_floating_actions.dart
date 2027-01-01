@@ -2,7 +2,9 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/theme/app_tokens.dart';
+import '../services/theme/pigeon_buttons.dart';
 import '../utils/screen_utils.dart';
+import 'pigeon_transitions.dart';
 
 mixin FloatingActionVisibility<T extends StatefulWidget> on State<T> {
   bool showFloatingActions = true;
@@ -12,6 +14,14 @@ mixin FloatingActionVisibility<T extends StatefulWidget> on State<T> {
       setState(() => showFloatingActions = visible);
     }
   }
+
+  Widget floatingActions(
+    PigeonFloatingActions? actions,
+  ) => PigeonReveal.floating(
+    child: showFloatingActions && actions != null && actions.children.isNotEmpty
+        ? actions
+        : null,
+  );
 
   // 只响应用户纵向滚动，跳转评论、横滑标签和惯性回弹不改变按钮状态。
   Widget trackFloatingActions(Widget child) {
@@ -97,12 +107,7 @@ class PigeonFloatingAction extends StatelessWidget {
       foregroundColor: theme.colorScheme.onSurface,
       side: BorderSide(color: edge, width: 1.25),
       shadowColor: shadow,
-    ).copyWith(
-      elevation: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.disabled)) return 0;
-        return states.contains(WidgetState.pressed) ? 2 : 6;
-      }),
-    );
+    ).copyWith(elevation: PigeonButtons.elevation(6));
   }
 
   @override
@@ -113,13 +118,16 @@ class PigeonFloatingAction extends StatelessWidget {
     final style =
         (fill == null
                 ? _secondaryStyle(theme)
-                : FilledButton.styleFrom(
-                    foregroundColor: PigeonPalette.ink,
-                    backgroundColor: fill,
-                    side: BorderSide(
-                      color: dark ? Colors.white54 : Colors.white70,
-                    ),
-                  ))
+                : (fill == PigeonPalette.orange
+                          ? const ButtonStyle()
+                          : PigeonButtons.solid(fill!, PigeonPalette.ink))
+                      .copyWith(
+                        side: WidgetStatePropertyAll(
+                          BorderSide(
+                            color: dark ? Colors.white54 : Colors.white70,
+                          ),
+                        ),
+                      ))
             .merge(
               FilledButton.styleFrom(
                 shape: desktop ? const StadiumBorder() : const CircleBorder(),
@@ -133,7 +141,11 @@ class PigeonFloatingAction extends StatelessWidget {
                 tapTargetSize: MaterialTapTargetSize.padded,
               ),
             );
-    final glyph = Icon(icon, size: desktop ? 20 : 24, color: iconColor);
+    final glyph = PigeonAnimatedIcon(
+      icon,
+      size: desktop ? 20 : 24,
+      color: iconColor,
+    );
     final child = desktop
         ? Row(
             mainAxisSize: MainAxisSize.min,

@@ -1,3 +1,5 @@
+import '../services/theme/pigeon_motion.dart';
+import '../widgets/pigeon_transitions.dart';
 import '../widgets/pigeon_search_field.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -97,6 +99,16 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
     });
   }
 
+  void _setDownloader(DownloaderConfig? config, String? password) {
+    if (config?.id != _downloaderConfig?.id || password == null) {
+      _tasks = [];
+      _transferInfo = null;
+      _serverState = null;
+    }
+    _downloaderConfig = config;
+    _password = password;
+  }
+
   // 加载下载器配置
   Future<void> _loadDownloaderConfig() async {
     try {
@@ -104,8 +116,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
       if (defId == null) {
         setState(() {
           _isLoading = false;
-          _downloaderConfig = null;
-          _password = null;
+          _setDownloader(null, null);
           _issue = (title: '未配置下载器', detail: null, configure: true);
         });
         return;
@@ -125,16 +136,14 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
       if ((password ?? '').isEmpty) {
         setState(() {
           _isLoading = false;
-          _downloaderConfig = config;
-          _password = null;
+          _setDownloader(config, null);
           _issue = (title: '未保存密码', detail: null, configure: true);
         });
         return;
       }
 
       setState(() {
-        _downloaderConfig = config;
-        _password = password;
+        _setDownloader(config, password);
       });
 
       // 配置更改时重置 client
@@ -146,8 +155,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
       _reportLoadFailure('加载配置失败', e);
       setState(() {
         _isLoading = false;
-        _downloaderConfig = null;
-        _password = null;
+        _setDownloader(null, null);
       });
     }
   }
@@ -177,9 +185,10 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
   Future<void> _loadTasks({bool silent = false}) async {
     if (_downloaderConfig == null || _password == null) return;
 
+    final downloaderId = _downloaderConfig!.id;
     if (!silent) {
       setState(() {
-        _isLoading = true;
+        _isLoading = _transferInfo == null;
         _issue = null;
       });
     }
@@ -194,6 +203,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
         client.getServerState(),
       ]);
 
+      if (!mounted || _downloaderConfig?.id != downloaderId) return;
       setState(() {
         _tasks = futures[0] as List<DownloadTask>;
         _transferInfo = futures[1] as TransferInfo;
@@ -203,7 +213,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
       });
     } catch (e) {
       // 静默模式下不更新错误状态，避免干扰用户
-      if (!silent && mounted) {
+      if (!silent && mounted && _downloaderConfig?.id == downloaderId) {
         _reportLoadFailure('加载任务失败', e);
         setState(() => _isLoading = false);
       }
@@ -245,7 +255,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
           : Column(
               children: [
                 _buildSearchAndFilterBar(),
-                if (_issue != null) _taskNotice(),
+                PigeonReveal(child: _issue == null ? null : _taskNotice()),
                 Expanded(child: _buildAllTasksList()),
               ],
             ),
@@ -442,6 +452,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
               ),
               const SizedBox(width: 8),
               MenuAnchor(
+                animated: !PigeonMotion.reduced(context),
                 menuChildren: [
                   for (final entry in const {
                     SortField.addedOn: '添加时间',
@@ -481,12 +492,12 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                   onPressed: () => controller.isOpen
                       ? controller.close()
                       : controller.open(),
-                  icon: const Icon(Icons.sort),
+                  icon: const Icon(Icons.sort_rounded),
                   label: const Text('排序'),
                 ),
               ),
               const SizedBox(width: 8),
-              FilledButton.icon(
+              OutlinedButton.icon(
                 style: actionStyle,
                 onPressed: () {
                   _loadTasks();
@@ -592,6 +603,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
     if (!mounted) return;
 
     showModalBottomSheet(
+      sheetAnimationStyle: PigeonMotion.sheet(context),
       context: context,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
       useSafeArea: true,
@@ -608,7 +620,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                 ),
                 trailing: IconButton(
                   tooltip: '关闭',
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(Icons.close_rounded),
                   onPressed: () => Navigator.pop(sheetContext),
                 ),
               ),
@@ -656,7 +668,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
 
   // 确认删除
   void _confirmDelete(DownloadTask task) {
-    showDialog(
+    showPigeonDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('删除任务'),
@@ -709,6 +721,7 @@ class DownloadTaskList extends StatelessWidget {
         final task = tasks[index];
         if (wide) return _row(context, task);
         return Card(
+          key: ValueKey(task.hash),
           margin: EdgeInsets.zero,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 0, 10),
@@ -724,7 +737,7 @@ class DownloadTaskList extends StatelessWidget {
                         children: [
                           _badge(context, task),
                           const SizedBox(width: 8),
-                          Expanded(child: _progress(task)),
+                          Expanded(child: _progress(context, task)),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -787,6 +800,7 @@ class DownloadTaskList extends StatelessWidget {
       child: Center(child: child),
     );
     return Padding(
+      key: ValueKey(task?.hash),
       padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
       child: Row(
         children: [
@@ -797,7 +811,7 @@ class DownloadTaskList extends StatelessWidget {
           cell(88, task == null ? const Text('状态') : _badge(context, task)),
           Expanded(
             flex: 4,
-            child: task == null ? const Text('进度') : _progress(task),
+            child: task == null ? const Text('进度') : _progress(context, task),
           ),
           for (final value
               in task == null
@@ -871,7 +885,7 @@ class DownloadTaskList extends StatelessWidget {
     );
   }
 
-  Widget _progress(DownloadTask task) {
+  Widget _progress(BuildContext context, DownloadTask task) {
     final percent = (task.progress * 100)
         .toStringAsFixed(1)
         .replaceFirst(RegExp(r'\.0$'), '');
@@ -884,7 +898,9 @@ class DownloadTaskList extends StatelessWidget {
               height: 10,
               color: Colors.grey.withValues(alpha: .2),
               alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
+              child: AnimatedFractionallySizedBox(
+                duration: PigeonMotion.duration(context, PigeonMotion.enter),
+                curve: PigeonMotion.easeOut,
                 widthFactor: task.progress.clamp(0, 1),
                 child: Container(
                   decoration: const ShapeDecoration(
@@ -927,20 +943,21 @@ class DownloadTaskList extends StatelessWidget {
             radius: 16,
             backgroundColor: const Color(0xffffe5b0),
             foregroundColor: const Color(0xffbb5000),
-            child: Icon(
+            child: PigeonAnimatedIcon(
               resume ? Icons.play_arrow_rounded : Icons.pause_rounded,
             ),
           ),
         ),
         PopupMenuButton<String>(
+          popUpAnimationStyle: PigeonMotion.menu(context),
           tooltip: '更多操作',
-          icon: const Icon(Icons.more_horiz),
+          icon: const Icon(Icons.more_horiz_rounded),
           onSelected: (value) {
             if (value == 'delete') {
               onDelete(task);
               return;
             }
-            showDialog<void>(
+            showPigeonDialog<void>(
               context: context,
               builder: (context) => AlertDialog(
                 title: Text(task.name),

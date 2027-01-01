@@ -6,6 +6,9 @@ import '../services/storage/storage_service.dart';
 import '../widgets/app_accent.dart';
 import '../widgets/qb_speed_indicator.dart';
 
+import '../widgets/pigeon_transitions.dart';
+import '../services/theme/pigeon_motion.dart';
+
 import 'package:pt_mate/utils/notification_helper.dart';
 
 class AggregateSearchSettingsPage extends StatefulWidget {
@@ -156,7 +159,7 @@ class _AggregateSearchSettingsPageState
                     ),
                     FilledButton.icon(
                       onPressed: _showAddConfigDialog,
-                      icon: const Icon(Icons.add),
+                      icon: const Icon(Icons.add_rounded),
                       label: const Text('添加配置'),
                     ),
                   ],
@@ -248,6 +251,7 @@ class _AggregateSearchSettingsPageState
                                   _toggleConfig(config.id, value),
                             ),
                             PopupMenuButton<String>(
+                              popUpAnimationStyle: PigeonMotion.menu(context),
                               onSelected: (action) {
                                 switch (action) {
                                   case 'edit':
@@ -264,7 +268,7 @@ class _AggregateSearchSettingsPageState
                                     value: 'edit',
                                     child: Row(
                                       children: [
-                                        Icon(Icons.edit),
+                                        Icon(Icons.edit_outlined),
                                         SizedBox(width: 8),
                                         Text('编辑'),
                                       ],
@@ -275,7 +279,7 @@ class _AggregateSearchSettingsPageState
                                     value: 'delete',
                                     child: Row(
                                       children: [
-                                        Icon(Icons.delete),
+                                        Icon(Icons.delete_outline),
                                         SizedBox(width: 8),
                                         Text('删除'),
                                       ],
@@ -308,7 +312,7 @@ class _AggregateSearchSettingsPageState
   }
 
   void _deleteConfig(String configId) {
-    showDialog(
+    showPigeonDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('确认删除'),
@@ -383,7 +387,7 @@ class _AggregateSearchSettingsPageState
       }
     }
 
-    showDialog(
+    showPigeonDialog(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
