@@ -11,6 +11,7 @@ import 'package:pt_mate/providers/aggregate_search_provider.dart';
 import 'package:pt_mate/services/aggregate_search_service.dart';
 import 'package:pt_mate/services/settings/display_settings_manager.dart';
 import 'package:pt_mate/services/storage/storage_service.dart';
+import 'package:pt_mate/services/theme/pigeon_motion.dart';
 import 'package:pt_mate/widgets/torrent_list_item.dart';
 import 'package:pt_mate/widgets/torrent_swipe_actions.dart';
 import 'package:pt_mate/widgets/tag_filter_bar.dart';
@@ -64,11 +65,12 @@ void main() {
     expect(find.byType(ExpansionTile), findsNothing);
     expect(find.byType(TagFilterBar), findsOneWidget);
     expect(find.byTooltip('排序'), findsOneWidget);
-    final sort = tester.widget<PopupMenuButton<String>>(
-      find.byType(PopupMenuButton<String>),
+    final sort = find.widgetWithText(FilledButton, '排序');
+    expect(
+      find.descendant(of: sort, matching: find.byIcon(Icons.sort_rounded)),
+      findsOneWidget,
     );
-    expect((sort.icon as Icon).icon, Icons.sort);
-    expect(sort.enabled, isFalse);
+    expect(tester.widget<FilledButton>(sort).onPressed, isNull);
 
     await tester.tap(find.byKey(const ValueKey('aggregate-search-summary')));
     await tester.pump();
@@ -117,6 +119,26 @@ void main() {
     expect(actions[0].onDownload, isNotNull);
     expect(actions[1].onCollection, isNotNull);
     expect(actions[1].onDownload, isNull);
+
+    // 两站使用相同的种子 ID，警告仍应只出现在对应的那一行。
+    final rows = find.byType(TorrentSwipeActions);
+    await tester.drag(rows.first, const Offset(-140, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    final blocked = find.text('本站不支持收藏');
+    expect(find.descendant(of: rows.first, matching: blocked), findsOneWidget);
+    expect(find.descendant(of: rows.last, matching: blocked), findsNothing);
+    await tester.pumpAndSettle();
+    expect(blocked, findsNothing);
+
+    await tester.drag(rows.last, const Offset(140, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(
+      find.descendant(of: rows.last, matching: find.text('本站不支持下载')),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle();
   });
 
   testWidgets('only a new request sequence starts a replacement search', (
@@ -233,6 +255,7 @@ void main() {
     final item = _resultItem(siteId: 'site-a', torrentId: '1', name: '停止前结果');
     service.invocations.single.emit([item]);
     await tester.pump();
+    await tester.pump(PigeonMotion.enter);
     await tester.tap(find.text('停止'));
     await tester.pump();
     expect(service.invocations.single.cancelToken!.isCancelled, isTrue);
@@ -335,6 +358,7 @@ void main() {
 
     await tester.longPress(find.byKey(ValueKey(first.identity)));
     await tester.pump();
+    await tester.pump(PigeonMotion.enter);
     expect(find.text('下载 (1)'), findsOneWidget);
     final rows = tester.widgetList<TorrentListItem>(
       find.byType(TorrentListItem),
@@ -346,6 +370,9 @@ void main() {
     harness.currentState!.viewKey.currentState!.cancelSelection();
     await tester.pump();
     expect(harness.currentState!.selectionMode, isFalse);
+    expect(find.text('下载 (2)').hitTestable(), findsNothing);
+    await tester.pump(PigeonMotion.exit);
+    await tester.pump(const Duration(milliseconds: 16));
     expect(find.text('下载 (2)'), findsNothing);
   });
 

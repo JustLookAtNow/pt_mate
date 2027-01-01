@@ -7,7 +7,7 @@ class ServerSettingsBackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      icon: const Icon(Icons.arrow_back),
+      icon: const Icon(Icons.arrow_back_rounded),
       tooltip: '返回',
       onPressed: () {
         Navigator.of(context).pop();

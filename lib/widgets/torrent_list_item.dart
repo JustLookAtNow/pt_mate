@@ -9,12 +9,16 @@ import '../models/app_models.dart';
 import '../services/settings/display_settings_manager.dart';
 import '../services/storage/storage_service.dart';
 import '../services/theme/app_tokens.dart';
+import '../services/theme/pigeon_motion.dart';
 
 import 'dart:math' as math;
 
 import '../utils/format.dart';
 import 'cached_network_image.dart';
 import 'full_screen_image_viewer.dart';
+import 'pigeon.dart';
+import 'pigeon_swipe_menu.dart';
+import 'pigeon_transitions.dart';
 import 'torrent_cover_caption.dart';
 import 'torrent_swipe_actions.dart';
 
@@ -159,27 +163,23 @@ class TorrentListItem extends StatelessWidget {
     final cardBorderColor = aggregateSiteColor != null
         ? aggregateSiteColor.withValues(alpha: isSelected ? 0.85 : 0.65)
         : isSelected
-        ? colorScheme.primary.withValues(alpha: 0.6)
+        ? PigeonPalette.gold
         : homeCard
-        ? (dark ? const Color(0xff414c87) : Colors.transparent)
+        ? (dark ? PigeonPalette.nightEdge : Colors.transparent)
         : colorScheme.outline.withValues(alpha: 0.15);
     final cardBorderWidth = aggregateSiteColor != null && isSelected
         ? 1.5
         : 1.0;
-    final cardColor = homeCard && !isSelected
+    final paper = homeCard
         ? Theme.of(context).cardTheme.color ??
               colorScheme.surfaceContainerLowest
-        : homeCard
-        ? Color.alphaBlend(
-            colorScheme.primary.withValues(alpha: 0.16),
-            colorScheme.surfaceContainerLowest,
-          )
-        : isSelected
-        ? colorScheme.primary.withValues(alpha: 0.1)
         : colorScheme.surfaceContainerLow;
+    final cardColor = isSelected ? PigeonPalette.selectedPaper(paper) : paper;
 
     // 构建主要内容
-    final mainContent = Container(
+    final card = AnimatedContainer(
+      duration: PigeonMotion.duration(context, PigeonMotion.release),
+      curve: PigeonMotion.easeOut,
       margin: EdgeInsets.symmetric(
         horizontal: isMobile && homeCard ? 12 : (isMobile ? 4 : 8),
         vertical: homeCard
@@ -207,14 +207,14 @@ class TorrentListItem extends StatelessWidget {
         borderRadius: radius,
         child: Stack(
           children: [
-            // 移动端已收藏大红心背景
+            // 移动端收藏标记
             if (isMobile && !homeCard && torrent.collection)
               Positioned(
                 right: 10,
                 bottom: 10,
                 child: Icon(
                   Icons.favorite,
-                  color: Colors.red.withValues(alpha: 0.7),
+                  color: context.semanticColors.favorite.withValues(alpha: 0.7),
                   size: 30,
                 ),
               ),
@@ -252,8 +252,35 @@ class TorrentListItem extends StatelessWidget {
       ),
     );
 
+    // 勾选占用已有的外边距，选择前后标题和统计不换行。
+    final mainContent = Semantics(
+      selected: isSelectionMode ? isSelected : null,
+      child: Stack(
+        children: [
+          card,
+          PositionedDirectional(
+            top: 0,
+            end: 0,
+            child: IgnorePointer(
+              child: AnimatedSwitcher(
+                duration: PigeonMotion.duration(context, PigeonMotion.release),
+                reverseDuration: PigeonMotion.duration(
+                  context,
+                  PigeonMotion.press,
+                ),
+                child: isSelected ? const PigeonCheck(size: 18) : null,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
     // 移动布局可选择按钮菜单或直接执行双向滑动操作。
     if (isMobile) {
+      final canCollect = currentSite?.features.supportCollection ?? true;
+      final canDownload = currentSite?.features.supportDownload ?? true;
+      final collectionWarning = canCollect ? null : '本站不支持收藏';
       final swipeMode = context
           .select<DisplaySettingsManager, TorrentSwipeMode>(
             (settings) => settings.torrentSwipeMode,
@@ -263,22 +290,21 @@ class TorrentListItem extends StatelessWidget {
           key: ValueKey('${currentSite?.id}:$siteName:${torrent.id}'),
           enabled: !isSelectionMode,
           collected: torrent.collection,
-          onCollection: (currentSite?.features.supportCollection ?? true)
-              ? onToggleCollection
-              : null,
-          onDownload: (currentSite?.features.supportDownload ?? true)
-              ? onDownload
-              : null,
+          onCollection: canCollect ? onToggleCollection : null,
+          onDownload: canDownload ? onDownload : null,
+          collectionWarning: collectionWarning,
+          downloadWarning: canDownload ? null : '本站不支持下载',
           onTap: onTap,
           onLongPress: onLongPress,
-          child: mainContent,
+          child: PigeonPress(child: mainContent),
         );
       }
-      return _SwipeableItem(
+      return PigeonSwipeMenu(
+        key: ValueKey('${currentSite?.id}:$siteName:${torrent.id}'),
         onTap: onTap,
         onLongPress: onLongPress,
-        actionBuilder: (context, close) => _buildSwipeActions(context, close),
-        isAggregateMode: isAggregateMode,
+        leftSwipeWarning: isSelectionMode ? null : collectionWarning,
+        actions: _buildSwipeActions(context),
         child: mainContent,
       );
     } else {
@@ -287,134 +313,40 @@ class TorrentListItem extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         onSecondaryTap: onLongPress,
-        child: mainContent,
+        child: PigeonPress(
+          enabled: onTap != null || onLongPress != null,
+          child: mainContent,
+        ),
       );
     }
   }
 
-  // 构建左滑动作按钮
-  List<Widget> _buildSwipeActions(BuildContext context, VoidCallback close) {
-    List<Widget> actions = [];
-    final favoriteDisabled = onToggleCollection == null;
-    final downloadDisabled = onDownload == null;
-
-    // 添加收藏按钮（如果支持）
-    if (currentSite?.features.supportCollection ?? true) {
-      actions.add(
-        Container(
-          width: 60,
-          margin: const EdgeInsets.only(left: 4),
-          child: Material(
-            color: favoriteDisabled
-                ? Theme.of(context).disabledColor.withValues(alpha: 0.6)
-                : torrent.collection
-                ? (Theme.of(context).brightness == Brightness.dark
-                      ? Colors.red.shade800
-                      : Colors.red)
-                : (Theme.of(context).brightness == Brightness.dark
-                      ? Theme.of(context).colorScheme.secondary
-                            .withValues(alpha: 0.7)
-                      : Theme.of(context).colorScheme.secondary),
-            borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: favoriteDisabled
-                  ? null
-                  : () {
-                      close();
-                      if (onToggleCollection != null) onToggleCollection!();
-                    },
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    torrent.collection ? Icons.favorite : Icons.favorite_border,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    torrent.collection ? '取消' : '收藏',
-                    style: const TextStyle(color: Colors.white, fontSize: 10),
-                  ),
-                ],
-              ),
-            ),
-          ),
+  List<PigeonSwipeAction> _buildSwipeActions(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return [
+      if (currentSite?.features.supportCollection ?? true)
+        PigeonSwipeAction(
+          icon: torrent.collection ? Icons.favorite : Icons.favorite_border,
+          label: torrent.collection ? '取消收藏' : '收藏',
+          background: colors.surfaceContainerLowest,
+          foreground: context.semanticColors.favorite,
+          onTap: onToggleCollection,
         ),
-      );
-    }
-
-    // 添加下载按钮（如果支持）
-    if (currentSite?.features.supportDownload ?? true) {
-      actions.add(
-        Container(
-          width: 60,
-          margin: const EdgeInsets.only(left: 4),
-          child: Material(
-            color: downloadDisabled
-                ? Theme.of(context).disabledColor.withValues(alpha: 0.6)
-                : Theme.of(context).brightness == Brightness.dark
-                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.7)
-                : Theme.of(context).colorScheme.primary,
-            borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: downloadDisabled
-                  ? null
-                  : () {
-                      close();
-                      if (onDownload != null) onDownload!();
-                    },
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.download_outlined, color: Colors.white, size: 20),
-                  const SizedBox(height: 2),
-                  Text(
-                    '下载',
-                    style: const TextStyle(color: Colors.white, fontSize: 10),
-                  ),
-                ],
-              ),
-            ),
-          ),
+      if (currentSite?.features.supportDownload ?? true)
+        PigeonSwipeAction(
+          icon: Icons.download_outlined,
+          label: '下载',
+          background: PigeonPalette.orange,
+          onTap: onDownload,
         ),
-      );
-    }
-
-    if (onRetryBatchAction != null) {
-      actions.add(
-        Container(
-          width: 60,
-          margin: const EdgeInsets.only(left: 4),
-          child: Material(
-            color: Theme.of(context).colorScheme.error,
-            borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () {
-                close();
-                onRetryBatchAction!();
-              },
-              child: const Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.refresh, color: Colors.white, size: 20),
-                  SizedBox(height: 2),
-                  Text(
-                    '重试',
-                    style: TextStyle(color: Colors.white, fontSize: 10),
-                  ),
-                ],
-              ),
-            ),
-          ),
+      if (onRetryBatchAction != null)
+        PigeonSwipeAction(
+          icon: Icons.refresh_rounded,
+          label: '重试',
+          background: PigeonPalette.gold,
+          onTap: onRetryBatchAction,
         ),
-      );
-    }
-
-    return actions;
+    ];
   }
 }
 
@@ -695,7 +627,7 @@ class TorrentInfo extends StatelessWidget {
                     vertical: 4,
                   ),
                 ),
-                icon: const Icon(Icons.refresh, size: 14),
+                icon: const Icon(Icons.refresh_rounded, size: 14),
                 label: const Text('重试'),
               ),
           ],
@@ -739,6 +671,8 @@ class TorrentInfo extends StatelessWidget {
           ),
           Tooltip(
             message: torrent.name,
+            // 鼠标悬停仍可读完整标题，触屏长按由资源卡处理多选。
+            triggerMode: TooltipTriggerMode.manual,
             excludeFromSemantics: true,
             child: Text(
               torrent.name,
@@ -787,7 +721,7 @@ class TorrentInfo extends StatelessWidget {
                     message: '已收藏',
                     child: Icon(
                       Icons.favorite,
-                      color: const Color(0xffff791b),
+                      color: context.semanticColors.favorite,
                       size: 13,
                     ),
                   )
@@ -1192,7 +1126,7 @@ class _TorrentCoverState extends State<TorrentCover> {
     Uint8List imageData,
   ) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    await showDialog(
+    await showPigeonDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.7),
       builder: (context) => FullScreenImageViewer.memory(
@@ -1512,13 +1446,11 @@ class TorrentActions extends StatelessWidget {
       if (currentSite?.features.supportCollection ?? true)
         IconButton(
           onPressed: onToggleCollection,
-          icon: Icon(
+          icon: PigeonAnimatedIcon(
             torrent.collection ? Icons.favorite : Icons.favorite_border,
-            color: homeCard
-                ? const Color(0xffff791b)
-                : torrent.collection
-                ? Colors.red
-                : null,
+            color: onToggleCollection == null
+                ? null
+                : context.semanticColors.favorite,
           ),
           tooltip: torrent.collection ? '取消收藏' : '收藏',
           iconSize: compact ? 18 : 20,
@@ -1530,7 +1462,9 @@ class TorrentActions extends StatelessWidget {
           onPressed: onDownload,
           icon: Icon(
             Icons.download_outlined,
-            color: homeCard ? const Color(0xffff791b) : null,
+            color: onDownload != null && homeCard
+                ? context.semanticColors.favorite
+                : null,
           ),
           tooltip: '下载',
           iconSize: compact ? 18 : 20,
@@ -1565,202 +1499,6 @@ class _AggregateSiteChip extends StatelessWidget {
           fontWeight: FontWeight.w600,
           fontSize: 10,
           height: 1.1,
-        ),
-      ),
-    );
-  }
-}
-
-// 自定义左滑组件，支持固定显示按钮
-class _SwipeableItem extends StatefulWidget {
-  final Widget child;
-  final List<Widget> Function(BuildContext context, VoidCallback close)
-  actionBuilder;
-  final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
-  final bool isAggregateMode;
-
-  const _SwipeableItem({
-    required this.child,
-    required this.actionBuilder,
-    required this.isAggregateMode,
-    this.onTap,
-    this.onLongPress,
-  });
-
-  @override
-  State<_SwipeableItem> createState() => _SwipeableItemState();
-}
-
-class _SwipeableItemState extends State<_SwipeableItem>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-  double _dragExtent = 0;
-  bool _isOpen = false;
-
-  // 缓存 actions 列表以在拖拽回调中使用
-  List<Widget> _actions = [];
-
-  // 计算动作按钮的总宽度
-  double get _actionsWidth {
-    if (_actions.isEmpty) return 0;
-    return _actions.length * 64.0; // 每个按钮60px + 4px间距
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 250),
-      vsync: this,
-    );
-    _animation = Tween<double>(
-      begin: 0,
-      end: 0,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
-
-    // 添加动画监听器，只添加一次
-    _animation.addListener(_updateDragExtent);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _updateActions();
-  }
-
-  @override
-  void didUpdateWidget(_SwipeableItem oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _updateActions();
-  }
-
-  void _updateActions() {
-    _actions = widget.actionBuilder(context, _close);
-  }
-
-  @override
-  void dispose() {
-    _animation.removeListener(_updateDragExtent);
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _updateDragExtent() {
-    setState(() {
-      _dragExtent = _animation.value;
-    });
-  }
-
-  void _handleDragStart(DragStartDetails details) {
-    _controller.stop();
-  }
-
-  void _handleDragUpdate(DragUpdateDetails details) {
-    if (_actions.isEmpty) return;
-
-    final delta = details.primaryDelta ?? 0;
-    final newDragExtent = _dragExtent + delta;
-
-    // 限制拖拽范围：向左滑动为负值，最大滑动距离为按钮宽度
-    setState(() {
-      _dragExtent = newDragExtent.clamp(-_actionsWidth, 0);
-    });
-  }
-
-  void _handleDragEnd(DragEndDetails details) {
-    if (_actions.isEmpty) return;
-
-    final velocity = details.primaryVelocity ?? 0;
-    final threshold = _actionsWidth * 0.3;
-
-    // 判断是否应该打开或关闭
-    bool shouldOpen = false;
-
-    if (velocity < -300) {
-      // 快速向左滑动，打开
-      shouldOpen = true;
-    } else if (velocity > 300) {
-      // 快速向右滑动，关闭
-      shouldOpen = false;
-    } else {
-      // 根据滑动距离判断
-      shouldOpen = _dragExtent.abs() > threshold;
-    }
-
-    _animateToPosition(shouldOpen);
-  }
-
-  void _animateToPosition(bool open) {
-    _isOpen = open;
-    final targetExtent = open ? -_actionsWidth : 0.0;
-
-    // 如果目标位置和当前位置相同，不需要动画
-    if ((_dragExtent - targetExtent).abs() < 0.1) {
-      setState(() {
-        _dragExtent = targetExtent;
-      });
-      return;
-    }
-
-    // 重新创建动画，避免状态冲突
-    _animation = Tween<double>(
-      begin: _dragExtent,
-      end: targetExtent,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
-
-    // 重置并启动动画
-    _controller.reset();
-    _controller.forward();
-  }
-
-  void _close() {
-    if (_isOpen) {
-      _animateToPosition(false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        if (_isOpen) {
-          _close();
-        } else {
-          widget.onTap?.call();
-        }
-      },
-      onLongPress: _isOpen ? null : widget.onLongPress,
-      onHorizontalDragStart: _handleDragStart,
-      onHorizontalDragUpdate: _handleDragUpdate,
-      onHorizontalDragEnd: _handleDragEnd,
-      child: Container(
-        margin: widget.isAggregateMode
-            ? EdgeInsets.zero
-            : const EdgeInsets.symmetric(horizontal: 2, vertical: 0),
-        child: ClipRect(
-          child: Stack(
-            children: [
-              // 背景动作按钮
-              if (_actions.isNotEmpty)
-                Positioned(
-                  right: -_actionsWidth + _dragExtent.abs(),
-                  top: 0,
-                  bottom: 0,
-                  width: _actionsWidth,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: _actions,
-                  ),
-                ),
-              // 主要内容
-              Transform.translate(
-                offset: Offset(_dragExtent, 0),
-                child: widget.child,
-              ),
-            ],
-          ),
         ),
       ),
     );
